@@ -6,11 +6,11 @@ POST /workspaces uses AuthenticatedUser (creates a new workspace).
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.auth import AuthenticatedUser, get_authenticated_user, WorkspaceContext, get_workspace_context
+from app.auth import AuthenticatedUser, get_authenticated_user
 from app.models.workspace import Workspace, WorkspaceMember
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -24,7 +24,11 @@ class WorkspaceOut(BaseModel):
 
 
 class WorkspaceCreate(BaseModel):
-    name: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    # workspaces.name is VARCHAR(255); reject blank/oversized names with a 422
+    # instead of letting the database raise.
+    name: str = Field(min_length=1, max_length=255)
 
 
 @router.get("")
@@ -35,22 +39,24 @@ def list_workspaces(auth: AuthenticatedUser = Depends(get_authenticated_user)):
     This allows multi-workspace users to list their workspaces
     before selecting one.
     """
-    db = auth.db
-    memberships = db.scalars(
-        select(WorkspaceMember).where(WorkspaceMember.user_id == auth.user.id)
+    rows = auth.db.execute(
+        select(Workspace.id, Workspace.name, Workspace.created_at, WorkspaceMember.role)
+        .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+        .where(WorkspaceMember.user_id == auth.user.id)
+        .order_by(Workspace.created_at.asc(), Workspace.id.asc())
     ).all()
 
-    result = []
-    for m in memberships:
-        ws = db.get(Workspace, m.workspace_id)
-        if ws:
-            result.append(WorkspaceOut(
-                id=ws.id,
-                name=ws.name,
-                role=m.role,
-                createdAt=ws.created_at.isoformat(),
-            ))
-    return {"data": result}
+    return {
+        "data": [
+            WorkspaceOut(
+                id=row.id,
+                name=row.name,
+                role=row.role,
+                createdAt=row.created_at.isoformat(),
+            )
+            for row in rows
+        ]
+    }
 
 
 @router.post("", status_code=201)

@@ -25,7 +25,7 @@ class Workspace(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    created_by: Mapped[uuid.UUID] = mapped_column(
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
@@ -39,7 +39,7 @@ class Workspace(Base):
     )
 
     members: Mapped[list["WorkspaceMember"]] = relationship(
-        "WorkspaceMember", back_populates="workspace", lazy="selectin"
+        "WorkspaceMember", back_populates="workspace"
     )
 
 

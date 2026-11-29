@@ -19,13 +19,12 @@ import logging
 import sys
 import uuid
 
-# Ensure all models are imported so create_all sees them
+# Import every model so SQLAlchemy can resolve relationships between them
 from app.models import Account, Signal, AccountSource, RawEvent  # noqa: F401
 from app.db import SessionLocal
 from app.ingestion.runner import (
     register_extractor,
     register_normalizer,
-    run_extraction,
     run_normalization,
     run_pipeline,
 )

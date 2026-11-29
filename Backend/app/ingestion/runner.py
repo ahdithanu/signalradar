@@ -37,7 +37,7 @@ def register_normalizer(event_type: str, normalizer: BaseNormalizer) -> None:
 
 
 def _dedup_raw_event(
-    db: Session, event: ExtractedEvent
+    db: Session, event: ExtractedEvent, content_hash: str
 ) -> bool:
     """Return True if this event already exists (should be skipped)."""
     if event.external_id:
@@ -48,16 +48,13 @@ def _dedup_raw_event(
             return True
 
     # Fallback: content hash dedup
-    content_hash = RawEvent.compute_content_hash(
-        event.account_id, event.event_type, event.raw_payload
-    )
     exists = db.scalar(
         select(RawEvent.id).where(RawEvent.content_hash == content_hash)
     )
     return exists is not None
 
 
-def _dedup_signal(
+def dedup_signal(
     db: Session,
     account_id: uuid.UUID,
     signal_type: str,
@@ -130,14 +127,17 @@ def run_extraction(
             logger.error(
                 "Extractor failed for source %s: %s", source.id, exc
             )
-            source.last_error = str(exc)[:500]
-            source.last_checked_at = datetime.now(timezone.utc)
-            db.commit()
+            if not dry_run:
+                source.last_error = str(exc)[:500]
+                source.last_checked_at = datetime.now(timezone.utc)
+                db.commit()
             continue
 
-        source.last_checked_at = datetime.now(timezone.utc)
-        source.last_error = None
+        if not dry_run:
+            source.last_checked_at = datetime.now(timezone.utc)
+            source.last_error = None
 
+        stored_for_source = 0
         for event_data in events:
             stats["events_extracted"] += 1
 
@@ -150,16 +150,16 @@ def run_extraction(
                 stats["events_deduped"] += 1
                 continue
 
-            # DB dedup
-            if _dedup_raw_event(db, event_data):
-                stats["events_deduped"] += 1
-                continue
-
             content_hash = RawEvent.compute_content_hash(
                 event_data.account_id,
                 event_data.event_type,
                 event_data.raw_payload,
             )
+
+            # DB dedup
+            if _dedup_raw_event(db, event_data, content_hash):
+                stats["events_deduped"] += 1
+                continue
 
             # In-batch dedup: content_hash
             if content_hash in seen_content_hashes:
@@ -204,6 +204,10 @@ def run_extraction(
                 seen_external_ids.add(event_data.external_id)
             seen_content_hashes.add(content_hash)
             stats["events_stored"] += 1
+            stored_for_source += 1
+
+        if dry_run:
+            continue
 
         # Commit per-source with safety net for unexpected constraint violations
         try:
@@ -215,7 +219,9 @@ def run_extraction(
                 str(exc)[:200],
             )
             db.rollback()
-            stats["events_errored"] += 1
+            # The whole source batch was rolled back, so none of it was stored.
+            stats["events_stored"] -= stored_for_source
+            stats["events_errored"] += stored_for_source
 
     logger.info(
         "Extraction complete for %s: sources=%d fetched=%d deduped=%d stored=%d",
@@ -308,7 +314,7 @@ def run_normalization(
             continue
 
         # DB signal dedup (against previously committed signals)
-        if _dedup_signal(
+        if dedup_signal(
             db,
             raw_event.account_id,
             result.signal_type,
@@ -346,7 +352,12 @@ def run_normalization(
         seen_signals.add(signal_key)
         stats["signals_created"] += 1
 
-    db.commit()
+    if dry_run:
+        # Statuses were set on the ORM objects above only to drive the stats.
+        # Discard them — a dry run must leave pending events pending.
+        db.rollback()
+    else:
+        db.commit()
     logger.info(
         "Normalization complete: processed=%d signals_created=%d skipped=%d failed=%d",
         stats["events_processed"],

@@ -1,11 +1,9 @@
 import { useState, useMemo } from "react";
-import { type Company, type SignalType, type Status } from "@/data/mockData";
+import { type Company, type SignalType, type Status } from "@/types/dashboard";
 import ScoreBadge from "./ScoreBadge";
 import ProbabilityMeter from "./ProbabilityMeter";
 import SignalBadge from "./SignalBadge";
 import { ArrowUpDown, Download, FileText, Filter, Search, X } from "lucide-react";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import StatusSelect from "./StatusSelect";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,11 +15,12 @@ import { toast } from "@/hooks/use-toast";
 interface DashboardTableProps {
   companies: Company[];
   onCompanyClick: (companyId: string) => void;
-  statuses: Record<string, Status>;
+  /** Accounts whose status change is still being saved. */
+  savingStatusIds: Set<string>;
   onStatusChange: (companyId: string, status: Status) => void;
 }
 
-const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }: DashboardTableProps) => {
+const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusChange }: DashboardTableProps) => {
   const [sortAsc, setSortAsc] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedIndustry, setSelectedIndustry] = useState<string>("");
@@ -34,9 +33,9 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
   const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
   const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
 
-  const industries = useMemo(() => [...new Set(companies.map(c => c.industry))], [companies]);
+  const industries = useMemo(() => [...new Set(companies.map(c => c.industry).filter((v): v is string => !!v))], [companies]);
   const signalTypes = useMemo(() => [...new Set(companies.flatMap(c => c.signals.map(s => s.type)))] as SignalType[], [companies]);
-  const fundingStages = useMemo(() => [...new Set(companies.map(c => c.fundingStage))], [companies]);
+  const fundingStages = useMemo(() => [...new Set(companies.map(c => c.fundingStage).filter((v): v is string => !!v))], [companies]);
 
   const filtered = useMemo(() => {
     let data = [...companies];
@@ -47,7 +46,7 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
     if (minScore > 0) data = data.filter(c => c.opportunityScore >= minScore);
     if (employeeRange) {
       const [min, max] = employeeRange.split("-").map(Number);
-      data = data.filter(c => c.employeeCount >= min && (!max || c.employeeCount <= max));
+      data = data.filter(c => c.employeeCount != null && c.employeeCount >= min && (!max || c.employeeCount <= max));
     }
     if (dateFrom || dateTo) {
       data = data.filter(c => {
@@ -62,14 +61,15 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
     }
     data.sort((a, b) => sortAsc ? a.opportunityScore - b.opportunityScore : b.opportunityScore - a.opportunityScore);
     return data;
-  }, [selectedIndustry, selectedSignal, selectedFunding, minScore, employeeRange, sortAsc, search, dateFrom, dateTo]);
+  }, [companies, selectedIndustry, selectedSignal, selectedFunding, minScore, employeeRange, sortAsc, search, dateFrom, dateTo]);
 
   const hasFilters = selectedIndustry || selectedSignal || selectedFunding || minScore > 0 || employeeRange || dateFrom || dateTo;
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -94,13 +94,15 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
     const rows = toExport.map(c => [
       c.name, c.industry, c.employeeCount, c.fundingStage,
       c.opportunityScore, `${Math.round(c.opportunityProbability * 100)}%`,
-      statuses[c.id] || c.status,
+      c.status,
       c.signals.map(s => s.description).join("; "),
       c.whyNow,
       c.recommendedBuyerPersona.join("; "),
       c.suggestedOutreachAngle,
     ]);
-    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+    // RFC 4180: quote every field, double embedded quotes, blank for null.
+    const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [headers, ...rows].map(r => r.map(cell).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -115,9 +117,14 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
     });
   };
 
-  const exportPDF = () => {
+  const exportPDF = async () => {
     const toExport = getExportData();
     if (!toExport.length) return;
+    // Loaded on demand: jsPDF is ~400 kB and only needed for this button.
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+      import("jspdf"),
+      import("jspdf-autotable"),
+    ]);
     const doc = new jsPDF({ orientation: "landscape" });
     doc.setFontSize(16);
     doc.text("Signal Radar — Export Report", 14, 18);
@@ -127,12 +134,15 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
     autoTable(doc, {
       startY: 30,
       head: [["Company", "Industry", "Emp.", "Stage", "Score", "Prob.", "Status", "Why Now"]],
-      body: toExport.map(c => [
-        c.name, c.industry, c.employeeCount, c.fundingStage,
-        c.opportunityScore, `${Math.round(c.opportunityProbability * 100)}%`,
-        statuses[c.id] || c.status,
-        c.whyNow.slice(0, 80) + (c.whyNow.length > 80 ? "…" : ""),
-      ]),
+      body: toExport.map(c => {
+        const whyNow = c.whyNow ?? "";
+        return [
+          c.name, c.industry ?? "", c.employeeCount ?? "", c.fundingStage ?? "",
+          c.opportunityScore, `${Math.round(c.opportunityProbability * 100)}%`,
+          c.status,
+          whyNow.slice(0, 80) + (whyNow.length > 80 ? "…" : ""),
+        ];
+      }),
       styles: { fontSize: 7, cellPadding: 2 },
       headStyles: { fillColor: [30, 30, 30] },
     });
@@ -253,8 +263,8 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
                     <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="rounded" />
                   </td>
                   <td className="px-3 py-2.5 font-medium text-foreground whitespace-nowrap">{c.name}</td>
-                  <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{c.industry}</td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{c.employeeCount}</td>
+                  <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{c.industry ?? "—"}</td>
+                  <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{c.employeeCount ?? "—"}</td>
                   <td className="px-3 py-2.5"><ScoreBadge score={c.opportunityScore} /></td>
                   <td className="px-3 py-2.5"><ProbabilityMeter probability={c.opportunityProbability} /></td>
                   <td className="px-3 py-2.5">
@@ -263,13 +273,11 @@ const DashboardTable = ({ companies, onCompanyClick, statuses, onStatusChange }:
                   <td className="px-3 py-2.5 text-xs text-muted-foreground max-w-[200px] truncate">{c.whyNow}</td>
                   <td className="px-3 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{c.recommendedBuyerPersona[0]}</td>
                   <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
-                    <StatusSelect status={statuses[c.id] || c.status} onChange={(s) => {
-                      onStatusChange(c.id, s);
-                      toast({
-                        title: "Status Updated",
-                        description: `${c.name} status changed to ${s}`,
-                      });
-                    }} />
+                    <StatusSelect
+                      status={c.status}
+                      saving={savingStatusIds.has(c.id)}
+                      onChange={(s) => onStatusChange(c.id, s)}
+                    />
                   </td>
                 </tr>
               ))}

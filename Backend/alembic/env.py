@@ -15,13 +15,13 @@ from app.db import Base
 # Import all models so Base.metadata is fully populated
 from app.models import (  # noqa: F401
     Account, Signal, AccountSource, RawEvent,
-    User, Workspace, WorkspaceMember, IngestionRun,
+    User, Workspace, WorkspaceMember, IngestionRun, AccountNote,
 )
 
 config = context.config
 
 # Override sqlalchemy.url from our app settings
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

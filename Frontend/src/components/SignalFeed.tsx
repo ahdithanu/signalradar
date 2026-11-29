@@ -1,4 +1,4 @@
-import type { Signal } from "@/data/mockData";
+import type { Signal } from "@/types/dashboard";
 import SignalBadge from "./SignalBadge";
 
 interface SignalFeedItem {

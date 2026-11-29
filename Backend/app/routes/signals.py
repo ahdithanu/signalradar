@@ -10,7 +10,6 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select, func
-from sqlalchemy.orm import Session
 
 from app.auth import WorkspaceContext, get_workspace_context
 from app.models.signal import Signal

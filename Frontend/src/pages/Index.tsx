@@ -5,27 +5,14 @@ import DashboardTable from "@/components/DashboardTable";
 import CompanyDrawer from "@/components/CompanyDrawer";
 import AppHeader from "@/components/AppHeader";
 import { useDashboard } from "@/hooks/useDashboard";
-import type { Status } from "@/data/mockData";
+import { useAccountStatus } from "@/hooks/useAccountStatus";
 import { Loader2, AlertCircle, Inbox } from "lucide-react";
 
 const Index = () => {
   const { data: companies, isLoading, isError, error } = useDashboard();
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
-  const [statuses, setStatuses] = useState<Record<string, Status>>({});
-
-  // Initialize statuses from backend data when it loads
-  const effectiveStatuses = useMemo(() => {
-    if (!companies) return statuses;
-    const fromBackend: Record<string, Status> = {};
-    for (const c of companies) {
-      fromBackend[c.id] = (statuses[c.id] ?? c.status) as Status;
-    }
-    return fromBackend;
-  }, [companies, statuses]);
-
-  const handleStatusChange = (companyId: string, status: Status) => {
-    setStatuses(prev => ({ ...prev, [companyId]: status }));
-  };
+  // Status lives in the dashboard data itself; changes are saved to the backend.
+  const { updateStatus, savingIds } = useAccountStatus();
 
   const signalFeedItems = useMemo(() => {
     if (!companies) return [];
@@ -85,14 +72,14 @@ const Index = () => {
       <SignalFeed items={signalFeedItems} onCompanyClick={setSelectedCompanyId} />
       <TopOpportunities companies={companies} onCompanyClick={setSelectedCompanyId} />
       <div className="border-t mx-4" />
-      <DashboardTable companies={companies} onCompanyClick={setSelectedCompanyId} statuses={effectiveStatuses} onStatusChange={handleStatusChange} />
+      <DashboardTable companies={companies} onCompanyClick={setSelectedCompanyId} savingStatusIds={savingIds} onStatusChange={updateStatus} />
 
       {selectedCompanyId && (
         <CompanyDrawer
           companyId={selectedCompanyId}
           companies={companies}
-          status={effectiveStatuses[selectedCompanyId]}
-          onStatusChange={handleStatusChange}
+          statusSaving={savingIds.has(selectedCompanyId)}
+          onStatusChange={updateStatus}
           onClose={() => setSelectedCompanyId(null)}
         />
       )}

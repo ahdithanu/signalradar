@@ -42,7 +42,7 @@ vi.mock("@/lib/supabase", () => {
     supabase: {
       auth: {
         getSession: () => Promise.resolve({ data: { session } }),
-        onAuthStateChange: (callback: any) => {
+        onAuthStateChange: (callback: (event: string, session: unknown) => void) => {
           // Fire callback immediately to set user state in AuthProvider
           // This mimics Supabase SDK behavior on initial session restore
           Promise.resolve().then(() => callback("SIGNED_IN", session));
@@ -106,6 +106,7 @@ function WorkspaceStateInspector() {
       <span data-testid="ws-loading">{String(ws.loading)}</span>
       <span data-testid="ws-needs-selection">{String(ws.needsSelection)}</span>
       <span data-testid="ws-needs-creation">{String(ws.needsCreation)}</span>
+      <span data-testid="ws-fetch-error">{ws.fetchError ?? "null"}</span>
       <span data-testid="ws-count">{ws.workspaces.length}</span>
       <button data-testid="ws-reset" onClick={() => ws.resetWorkspace("test-reset")}>
         Reset
@@ -203,8 +204,12 @@ describe("Test 1: Reset followed by /workspaces 500", () => {
       expect(screen.getByTestId("ws-count").textContent).toBe("0");
     });
 
-    // needsCreation should be true (0 workspaces after failed fetch)
-    expect(screen.getByTestId("ws-needs-creation").textContent).toBe("true");
+    // A failed fetch is reported as an error — it must NOT look like
+    // "this user has no workspaces", which would trigger auto-creation.
+    await waitFor(() => {
+      expect(screen.getByTestId("ws-fetch-error").textContent).toContain("500");
+    });
+    expect(screen.getByTestId("ws-needs-creation").textContent).toBe("false");
 
     // localStorage should be cleared
     expect(localStorage.getItem(WORKSPACE_STORAGE_KEY)).toBeNull();
@@ -414,17 +419,16 @@ describe("Test 5: Workspace creation succeeds but refetch fails", () => {
       </TestWrapper>
     );
 
-    // After create succeeds but refetch fails, workspaces should be empty
-    // and needsCreation should be true again (because setWorkspaces([]) on error)
+    // Create succeeded but the refetch failed: this is a retryable fetch
+    // error, not a reason to create a second workspace.
     await waitFor(
       () => {
-        const wsCount = screen.getByTestId("ws-count").textContent;
-        const needsCreation = screen.getByTestId("ws-needs-creation").textContent;
-        // Either we see needsCreation or the creation error UI
-        expect(wsCount === "0" || needsCreation === "true").toBe(true);
+        expect(screen.getByTestId("ws-fetch-error").textContent).toContain("500");
       },
       { timeout: 5000 }
     );
+    expect(screen.getByTestId("ws-needs-creation").textContent).toBe("false");
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 });
 

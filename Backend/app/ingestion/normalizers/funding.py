@@ -54,13 +54,13 @@ def _interpret_round(round_type: str | None) -> str:
     if not round_type:
         return "New funding may signal expansion and hiring."
     round_lower = round_type.lower()
-    if "seed" in round_lower or "pre_seed" in round_lower:
+    if "seed" in round_lower:  # also covers pre_seed
         return "Early-stage company beginning to build GTM function."
     if "series_a" in round_lower or "series a" in round_lower:
         return "Entering rapid scaling phase and likely expanding GTM team."
     if "series_b" in round_lower or "series b" in round_lower:
         return "Growth-stage company likely optimizing revenue operations."
-    if "series_c" in round_lower:
+    if "series_c" in round_lower or "series c" in round_lower:
         return "Late-stage company likely expanding into new markets or segments."
     if "debt" in round_lower or "grant" in round_lower:
         return "Non-dilutive funding may signal cautious expansion."

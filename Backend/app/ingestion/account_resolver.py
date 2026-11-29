@@ -41,20 +41,6 @@ def _normalize_name(name: str) -> str:
     return cleaned.lower()
 
 
-def _extract_domain_from_url(url: str) -> str | None:
-    """Extract bare domain from a URL like 'https://www.ionq.com' → 'ionq.com'."""
-    if not url:
-        return None
-    # Remove protocol
-    domain = url.split("://", 1)[-1]
-    # Remove path
-    domain = domain.split("/", 1)[0]
-    # Remove www.
-    if domain.startswith("www."):
-        domain = domain[4:]
-    return domain.lower() if domain else None
-
-
 def resolve_or_create_account(
     db: Session,
     workspace_id: uuid.UUID,
@@ -101,7 +87,7 @@ def resolve_or_create_account(
         candidates = db.scalars(
             select(Account).where(
                 Account.workspace_id == workspace_id,
-                func.lower(Account.name).ilike(f"%{normalized[:3]}%"),
+                func.lower(Account.name).contains(normalized[:3], autoescape=True),
             )
         ).all()
         for candidate in candidates:

@@ -14,6 +14,8 @@
 
 import { supabase } from "@/lib/supabase";
 import { emitWorkspaceError } from "@/lib/workspace-events";
+import type { Company, Status } from "@/types/dashboard";
+import type { AccountNote } from "@/types/notes";
 
 const WORKSPACE_STORAGE_KEY = "signal_radar_workspace_id";
 
@@ -69,6 +71,23 @@ export function isNonRetryableError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * The human-readable reason in an error body. FastAPI sends a string for
+ * errors the app raises and a list of `{ loc, msg, type }` for request
+ * validation errors (422); anything else falls back to `fallback`.
+ */
+function readDetail(body: unknown, fallback: string): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => (item as { msg?: unknown } | null)?.msg)
+      .filter((msg): msg is string => typeof msg === "string" && msg.length > 0);
+    if (messages.length) return messages.join("; ");
+  }
+  return fallback;
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (res.ok) {
     return res.json();
@@ -76,15 +95,20 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
   let detail = `Request failed: ${res.status}`;
   try {
-    const body = await res.json();
-    detail = body.detail || detail;
+    detail = readDetail(await res.json(), detail);
   } catch {
     // Non-JSON error response
   }
 
   // ── 401: Token expired or invalid ──────────────────────────────────
   if (res.status === 401) {
-    await supabase.auth.signOut();
+    try {
+      // Local scope: drop this browser's session without revoking the
+      // user's sessions on other devices (the token is already rejected).
+      await supabase.auth.signOut({ scope: "local" });
+    } catch {
+      // Redirect regardless — the session is unusable either way.
+    }
     window.location.href = "/login";
     throw new ApiRequestError({
       status: 401,
@@ -146,7 +170,7 @@ async function buildHeaders(): Promise<Record<string, string>> {
 /**
  * GET request to the backend API.
  */
-export async function apiGet<T = any>(
+export async function apiGet<T = unknown>(
   path: string,
   params?: Record<string, string>
 ): Promise<T> {
@@ -167,50 +191,56 @@ export async function apiGet<T = any>(
 /**
  * POST request to the backend API.
  */
-export async function apiPost<T = any>(
+export async function apiPost<T = unknown>(
   path: string,
-  body?: unknown
+  body: unknown
 ): Promise<T> {
   const headers = await buildHeaders();
   const res = await fetch(`${getBaseUrl()}${path}`, {
     method: "POST",
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: JSON.stringify(body),
   });
   return handleResponse<T>(res);
 }
 
-// ── Convenience wrappers for known endpoints ────────────────────────────
+/**
+ * PATCH request to the backend API.
+ */
+export async function apiPatch<T = unknown>(
+  path: string,
+  body: unknown
+): Promise<T> {
+  const headers = await buildHeaders();
+  const res = await fetch(`${getBaseUrl()}${path}`, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify(body),
+  });
+  return handleResponse<T>(res);
+}
+
+// ── Typed wrappers for the endpoints the UI calls ───────────────────────
 
 export const api = {
   /** GET /accounts/dashboard */
-  dashboard: () => apiGet<{ data: any[] }>("/accounts/dashboard"),
+  dashboard: () => apiGet<{ data: Company[] }>("/accounts/dashboard"),
 
-  /** GET /accounts */
-  accounts: (params?: Record<string, string>) =>
-    apiGet<{ data: any[]; total: number }>("/accounts", params),
+  /** PATCH /accounts/{id} — set an account's pipeline status */
+  updateAccountStatus: (accountId: string, status: Status) =>
+    apiPatch<{ data: { id: string; status: Status } }>(
+      `/accounts/${encodeURIComponent(accountId)}`,
+      { status }
+    ),
 
-  /** GET /accounts/:id */
-  account: (id: string) => apiGet<{ data: any }>(`/accounts/${id}`),
+  /** GET /accounts/{id}/notes — oldest first */
+  listAccountNotes: (accountId: string) =>
+    apiGet<{ data: AccountNote[] }>(`/accounts/${encodeURIComponent(accountId)}/notes`),
 
-  /** GET /signals */
-  signals: (params?: Record<string, string>) =>
-    apiGet<{ data: any[]; total: number }>("/signals", params),
-
-  /** GET /signals/:id */
-  signal: (id: string) => apiGet<{ data: any }>(`/signals/${id}`),
-
-  /** GET /signals/:id/evidence */
-  signalEvidence: (id: string) =>
-    apiGet<{ data: any }>(`/signals/${id}/evidence`),
-
-  /** GET /workspaces */
-  workspaces: () => apiGet<{ data: any[] }>("/workspaces"),
-
-  /** POST /workspaces */
-  createWorkspace: (name: string) =>
-    apiPost<{ data: any }>("/workspaces", { name }),
-
-  /** GET /health */
-  health: () => apiGet<{ status: string }>("/health"),
+  /** POST /accounts/{id}/notes */
+  addAccountNote: (accountId: string, body: string) =>
+    apiPost<{ data: AccountNote }>(
+      `/accounts/${encodeURIComponent(accountId)}/notes`,
+      { body }
+    ),
 };

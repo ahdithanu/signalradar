@@ -19,12 +19,13 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.ingestion.extractors.feed_base import BaseFeedExtractor, FeedItem
-from app.ingestion.normalizers.base import BaseNormalizer, NormalizedSignal, SkipEvent
+from app.ingestion.normalizers.base import BaseNormalizer, SkipEvent
 from app.ingestion.account_resolver import resolve_or_create_account
+from app.ingestion.runner import dedup_signal
 from app.models.raw_event import RawEvent
 from app.models.signal import Signal
 from app.models.ingestion_run import IngestionRun
@@ -36,29 +37,6 @@ def _dedup_raw_event_by_external_id(db: Session, external_id: str) -> bool:
     """Return True if a raw event with this external_id already exists."""
     exists = db.scalar(
         select(RawEvent.id).where(RawEvent.external_id == external_id)
-    )
-    return exists is not None
-
-
-def _dedup_signal(
-    db: Session,
-    account_id: uuid.UUID,
-    signal_type: str,
-    title: str,
-    occurred_at: datetime,
-) -> bool:
-    """Return True if a similar signal already exists (same title within 7-day window)."""
-    from datetime import timedelta
-    window_start = occurred_at - timedelta(days=7)
-    window_end = occurred_at + timedelta(days=7)
-    exists = db.scalar(
-        select(Signal.id).where(
-            Signal.account_id == account_id,
-            Signal.type == signal_type,
-            Signal.title == title,
-            Signal.occurred_at >= window_start,
-            Signal.occurred_at <= window_end,
-        )
     )
     return exists is not None
 
@@ -108,16 +86,20 @@ def run_feed(
 
         for item in items:
             try:
-                _process_feed_item(
-                    db=db,
-                    workspace_id=workspace_id,
-                    item=item,
-                    normalizer=normalizer,
-                    run=run,
-                    skip_reasons=skip_reasons,
-                    seen_external_ids=seen_external_ids,
-                    dry_run=dry_run,
-                )
+                # One SAVEPOINT per item: a DB error on one item (constraint
+                # violation, oversized value) rolls back only that item
+                # instead of poisoning the session for the rest of the run.
+                with db.begin_nested():
+                    _process_feed_item(
+                        db=db,
+                        workspace_id=workspace_id,
+                        item=item,
+                        normalizer=normalizer,
+                        run=run,
+                        skip_reasons=skip_reasons,
+                        seen_external_ids=seen_external_ids,
+                        dry_run=dry_run,
+                    )
             except Exception as exc:
                 logger.error(
                     "[%s] Error processing item %s: %s",
@@ -140,7 +122,7 @@ def run_feed(
         if not dry_run:
             try:
                 db.commit()
-            except IntegrityError as exc:
+            except SQLAlchemyError as exc:
                 logger.error("[%s] Final commit failed: %s", feed_type, str(exc)[:200])
                 db.rollback()
                 run.status = "failed"
@@ -271,7 +253,7 @@ def _process_feed_item(
         return
 
     # Signal-level dedup
-    if _dedup_signal(db, account.id, result.signal_type, result.title, result.occurred_at):
+    if dedup_signal(db, account.id, result.signal_type, result.title, result.occurred_at):
         raw_event.status = "skipped"
         raw_event.status_detail = "Duplicate signal exists"
         run.signals_skipped += 1

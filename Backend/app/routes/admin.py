@@ -3,10 +3,8 @@
 GET /admin/ingestion-runs — list recent ingestion runs with stats.
 """
 
-import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.auth import WorkspaceContext, get_workspace_context
 from app.models.ingestion_run import IngestionRun

@@ -16,8 +16,7 @@ Includes intentional edge-case events to verify normalizer robustness:
 from __future__ import annotations
 
 import logging
-import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from app.models.account_source import AccountSource
 from app.ingestion.extractors.base import ExtractedEvent

@@ -18,27 +18,25 @@ import argparse
 import json
 import logging
 import sys
-import uuid
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 
 from app.db import SessionLocal
-from app.models import Account, Signal, User, Workspace, WorkspaceMember
+from app.jobs.daily_feed import SYSTEM_WORKSPACE_ID
+from app.models import Account
 from app.services.scoring import (
     compute_account_score,
     opportunity_probability,
-    signal_score_contribution,
     days_ago,
 )
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-SYSTEM_WORKSPACE_ID = uuid.UUID("cccccccc-0000-0000-0000-000000000001")
 
 
 # --- Verdict thresholds ---
@@ -83,13 +81,6 @@ def _why_it_matters(account: Account) -> str:
         return "No actionable signal."
 
     latest = signals[0]
-    payload = {}
-
-    # Try to get raw payload from the linked raw event
-    if latest.raw_event_id and hasattr(latest, "raw_event_id"):
-        # We'll work from the signal's own data
-        pass
-
     title = latest.title
     age = days_ago(latest.occurred_at)
 
@@ -226,7 +217,9 @@ def validate_feed(limit: int = 15) -> list[OutboundOpportunity]:
     db = SessionLocal()
     try:
         accounts = db.scalars(
-            select(Account).where(Account.workspace_id == SYSTEM_WORKSPACE_ID)
+            select(Account)
+            .where(Account.workspace_id == SYSTEM_WORKSPACE_ID)
+            .options(selectinload(Account.signals))
         ).all()
 
         if not accounts:
