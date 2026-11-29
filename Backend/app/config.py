@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Supabase Auth
     supabase_jwt_secret: str = ""
     supabase_url: str = ""
+    # Expected `iss` claim. Empty means "<SUPABASE_URL>/auth/v1", which is what
+    # Supabase issues; set it only for projects on a custom auth domain.
+    supabase_jwt_issuer: str = ""
     auth_enabled: bool = False  # Set True in production or when Supabase is configured
 
     # FMP (Financial Modeling Prep) API

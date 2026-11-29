@@ -16,4 +16,4 @@ pydantic~=2.11
 pydantic-settings~=2.9
 python-dotenv>=1.2.2      # security: PYSEC-2026-2270 (used by pydantic-settings)
 httpx~=0.28.1
-python-jose[cryptography]==3.5.0
+pyjwt[crypto]~=2.15     # replaces python-jose (unfixed PYSEC-2026-4298); see ADR 0001

@@ -21,8 +21,9 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 
+import jwt
 from fastapi import Depends, Header, HTTPException, status
-from jose import JWTError, jwt
+from jwt import PyJWK, PyJWTError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -56,7 +57,13 @@ _JWKS_TTL_SEC = 3600
 # of tokens with made-up `kid`s must not turn every request into an outbound
 # call) and retries while Supabase is unreachable.
 _JWKS_MIN_FETCH_INTERVAL_SEC = 30
+# Algorithm names are case-sensitive (RFC 7515), so they are matched exactly.
 _ASYMMETRIC_ALGS = {"ES256", "RS256", "EdDSA"}
+_AUDIENCE = "authenticated"
+# Claims a Supabase user token always carries; a token missing one is rejected.
+_REQUIRED_CLAIMS = ["exp", "sub", "aud", "iss"]
+# Tolerated clock difference between Supabase and this server.
+_CLOCK_SKEW_SEC = 30
 _jwks_cache: dict | None = None
 _jwks_fetched_at: float = 0.0
 _jwks_last_attempt_at: float = 0.0
@@ -115,23 +122,51 @@ def _find_jwk_for_kid(kid: str) -> dict | None:
     return None
 
 
+def _expected_issuer() -> str:
+    if settings.supabase_jwt_issuer:
+        return settings.supabase_jwt_issuer
+    return f"{settings.supabase_url.rstrip('/')}/auth/v1"
+
+
+def _verify(token: str, key, alg: str) -> dict:
+    """Verify signature, expiry, audience and issuer for a single algorithm."""
+    try:
+        return jwt.decode(
+            token,
+            key,
+            algorithms=[alg],
+            audience=_AUDIENCE,
+            issuer=_expected_issuer(),
+            leeway=_CLOCK_SKEW_SEC,
+            options={"require": _REQUIRED_CLAIMS},
+        )
+    except PyJWTError as e:
+        logger.warning("JWT verification failed (%s): %s", alg, e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+
+
 def _decode_supabase_jwt(token: str) -> dict:
     """Decode and validate a Supabase JWT. Returns claims dict.
 
     Supports both signing modes:
       - Asymmetric (ES256/RS256/EdDSA): verify via JWKS public key
       - Legacy HS256: verify via SUPABASE_JWT_SECRET
+    Every token must carry this project's issuer and the "authenticated"
+    audience. Anything else, including unsigned `alg: none` tokens, is a 401.
     """
     try:
         header = jwt.get_unverified_header(token)
-    except JWTError as e:
+    except PyJWTError as e:
         logger.warning("JWT header parse failed: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
         )
 
-    alg = (header.get("alg") or "").upper()
+    alg = header.get("alg") or ""
     kid = header.get("kid")
 
     if alg in _ASYMMETRIC_ALGS:
@@ -141,26 +176,24 @@ def _decode_supabase_jwt(token: str) -> dict:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token",
             )
-        key = _find_jwk_for_kid(kid)
-        if key is None:
+        jwk = _find_jwk_for_kid(kid)
+        if jwk is None:
             logger.warning("JWT kid %s not found in JWKS", kid)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Unknown token signing key",
             )
         try:
-            return jwt.decode(
-                token,
-                key,
-                algorithms=[alg],
-                audience="authenticated",
-            )
-        except JWTError as e:
-            logger.warning("JWT decode failed (%s): %s", alg, e)
+            # Binding the key to the header's algorithm means a key published
+            # for one algorithm can never verify a token signed with another.
+            public_key = PyJWK(jwk, algorithm=alg).key
+        except PyJWTError as e:
+            logger.warning("JWKS key %s unusable for %s: %s", kid, alg, e)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired token",
+                detail="Invalid token",
             )
+        return _verify(token, public_key, alg)
 
     if alg == "HS256":
         if not settings.supabase_jwt_secret:
@@ -169,19 +202,7 @@ def _decode_supabase_jwt(token: str) -> dict:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Server not configured for HS256 tokens",
             )
-        try:
-            return jwt.decode(
-                token,
-                settings.supabase_jwt_secret,
-                algorithms=["HS256"],
-                audience="authenticated",
-            )
-        except JWTError as e:
-            logger.warning("JWT decode failed (HS256): %s", e)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired token",
-            )
+        return _verify(token, settings.supabase_jwt_secret, "HS256")
 
     logger.warning("Unsupported JWT alg: %s", alg)
     raise HTTPException(
