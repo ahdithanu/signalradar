@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 import urllib.request
 import uuid
@@ -31,6 +32,7 @@ from app.config import settings
 from app.db import get_db
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember
+from app.rate_limit import RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -363,11 +365,11 @@ def get_authenticated_user(
     their workspaces before selecting one.
     """
     if not settings.auth_enabled:
-        ctx = _ensure_dev_context(db)
-        return AuthenticatedUser(user=ctx.user, db=db)
-
-    user = _authenticate(db, authorization)
-    db.commit()
+        user = _ensure_dev_context(db).user
+    else:
+        user = _authenticate(db, authorization)
+        db.commit()
+    _enforce_rate_limit(user.id)
     return AuthenticatedUser(user=user, db=db)
 
 
@@ -379,7 +381,47 @@ def get_workspace_context(
     """FastAPI dependency — resolves authenticated user + workspace.
 
     When auth_enabled=False, returns a dev context without JWT validation.
+    Every resolved request spends one unit of the user's rate-limit budget.
     """
+    ctx = _resolve_workspace_context(db, authorization, x_workspace_id)
+    _enforce_rate_limit(ctx.user.id)
+    return ctx
+
+
+def require_owner(
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+) -> WorkspaceContext:
+    """FastAPI dependency — the caller must own the active workspace."""
+    if ctx.role != "owner":
+        # Keep "workspace" out of this message: the frontend reads a 403 that
+        # mentions the workspace as "membership lost" and resets the session.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Owner role required.",
+        )
+    return ctx
+
+
+# Per-user request budget. Module-level so tests can swap in a fake clock.
+rate_limiter = RateLimiter(settings.rate_limit_per_minute)
+
+
+def _enforce_rate_limit(user_id: uuid.UUID) -> None:
+    retry_after = rate_limiter.hit(str(user_id))
+    if retry_after is not None:
+        logger.warning("Rate limit exceeded for user %s", user_id)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please slow down and try again shortly.",
+            headers={"Retry-After": str(math.ceil(retry_after))},
+        )
+
+
+def _resolve_workspace_context(
+    db: Session,
+    authorization: str | None,
+    x_workspace_id: str | None,
+) -> WorkspaceContext:
     if not settings.auth_enabled:
         ctx = _ensure_dev_context(db)
         # In dev mode, honor X-Workspace-Id if provided and dev user is a member

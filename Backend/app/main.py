@@ -1,10 +1,10 @@
 import logging
-import sys
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.db import SessionLocal
+from app.middleware import BodySizeLimitMiddleware
 from app.models import Account, Signal, AccountSource, RawEvent, User, Workspace, WorkspaceMember  # noqa: F401
 from app.routes import health, accounts, signals, workspaces, admin
 
@@ -14,17 +14,17 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # --- Production safety checks ---
-    if settings.is_production:
-        errors = settings.validate_production_config()
-        if errors:
-            for err in errors:
-                logger.critical("FATAL CONFIG ERROR: %s", err)
-            logger.critical(
-                "Refusing to start in production with invalid configuration. "
-                "Fix the errors above and restart."
-            )
-            sys.exit(1)
+    # --- Configuration safety checks (every environment) ---
+    errors = settings.config_errors()
+    if errors:
+        for err in errors:
+            logger.critical("FATAL CONFIG ERROR: %s", err)
+        # Raising (rather than sys.exit) makes uvicorn report "Application
+        # startup failed" and exit non-zero, and lets tests observe it.
+        raise RuntimeError(
+            f"Refusing to start with invalid configuration (APP_ENV={settings.app_env}). "
+            "Fix the errors logged above and restart."
+        )
 
     # --- Dev seeding (only in non-production) ---
     if not settings.is_production:
@@ -62,6 +62,9 @@ app = FastAPI(
     redoc_url=None,
     lifespan=lifespan,
 )
+# Added before CORS so CORS stays outermost and its headers reach the browser
+# on a 413 too.
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
