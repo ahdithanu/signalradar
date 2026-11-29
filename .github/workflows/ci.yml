@@ -1,0 +1,114 @@
+# Quality gates for every pull request and every push to main.
+# Actions are pinned to commit SHAs (tag in the trailing comment) so a moved
+# tag cannot change what runs here.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests and migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: signal_user
+          POSTGRES_PASSWORD: signal_pass
+          POSTGRES_DB: signal_radar
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U signal_user -d signal_radar"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://signal_user:signal_pass@localhost:5432/signal_radar
+      APP_ENV: test
+      AUTH_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: Backend/.python-version
+          cache: pip
+          cache-dependency-path: Backend/requirements*.txt
+      - name: Install locked dependencies
+        run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+      - name: Migrations apply, roll back, re-apply and match the models
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
+      - name: Tests with coverage floor
+        # Raise the floor as coverage grows; never lower it to make CI pass.
+        run: pytest -q --cov=app --cov-report=term --cov-fail-under=63
+
+  backend-audit:
+    name: Backend dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: Backend/.python-version
+      - run: pip install pip-audit==2.10.1
+      - name: No known vulnerabilities in locked dependencies
+        run: pip-audit -r requirements.txt -r requirements-dev.txt
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: Frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - name: Type check
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Lint
+        run: npx eslint .
+      - name: Tests
+        run: npx vitest run
+      - name: Build
+        run: npx vite build
+      - name: No high-severity advisories in production dependencies
+        # Moderate advisories that remain are recorded in docs/adr/0005.
+        run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Backend image
+        run: docker build --tag signal-radar-api:ci Backend
+      - name: Backend image starts as a non-root user
+        run: test "$(docker run --rm --entrypoint id signal-radar-api:ci -u)" != "0"
+      - name: Frontend image
+        run: docker build --tag signal-radar-app:ci Frontend

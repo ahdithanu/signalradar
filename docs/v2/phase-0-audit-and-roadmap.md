@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Proposal awaiting approval.** No V2 implementation has started. |
+| Status | **Approved 2026-11-29** with the recommended option for all nine decisions in §8. Phase 0.5 implemented: see [phase-0.5-report.md](phase-0.5-report.md). |
 | Date | 2026-11-29 |
 | Audited code | `main` @ `3d71a41` plus 76 uncommitted working-tree changes (snapshot taken 08:46 UTC). A separate session is adding account notes in parallel; that work is not part of this snapshot. |
 | Evidence | Every number in this document was measured on that snapshot unless marked *proposed*, *target* or *estimate*. Nothing here is a production metric. |
@@ -524,6 +524,8 @@ From Phase 2 the system logs the same fields automatically. Even 20–30 baselin
 ---
 
 ## 8. Decisions needed from you
+
+**Accepted 2026-11-29:** every decision below with the recommended option. D2, D4 and the Phase 0.5 scope are recorded as ADRs in [`docs/adr/`](../adr/README.md).
 
 | # | Decision | My recommendation |
 |---|---|---|
