@@ -69,8 +69,6 @@ def _keepalive_ping_supabase() -> None:
 
 def _ensure_system_workspace(db) -> None:
     """Create the system workspace if it doesn't exist."""
-    from app.models.workspace import Workspace
-    from app.models.user import User
     from app.auth import DEFAULT_USER_ID
 
     ws = db.get(Workspace, SYSTEM_WORKSPACE_ID)
@@ -94,7 +92,6 @@ def _ensure_system_workspace(db) -> None:
         db.add(ws)
 
         # Add default user as owner
-        from app.models.workspace import WorkspaceMember
         db.add(WorkspaceMember(
             user_id=DEFAULT_USER_ID,
             workspace_id=SYSTEM_WORKSPACE_ID,

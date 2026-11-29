@@ -1,10 +1,20 @@
+import logging
 import uuid
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, or_
+from sqlalchemy.orm import selectinload
 from app.auth import WorkspaceContext, get_workspace_context
 from app.models.account import Account
-from app.schemas.account import AccountListItem, AccountDetail
+from app.models.account_note import AccountNote
+from app.schemas.account import (
+    AccountDetail,
+    AccountListItem,
+    AccountNoteCreate,
+    AccountNoteOut,
+    AccountStatusOut,
+    AccountStatusUpdate,
+)
 from app.schemas.dashboard import DashboardAccount, DashboardSignal
 from app.services.scoring import (
     compute_account_score,
@@ -14,6 +24,8 @@ from app.services.scoring import (
     enhance_why_now,
 )
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 
@@ -21,7 +33,9 @@ router = APIRouter(prefix="/accounts", tags=["accounts"])
 def dashboard(ctx: WorkspaceContext = Depends(get_workspace_context)):
     db = ctx.db
     accounts = db.scalars(
-        select(Account).where(Account.workspace_id == ctx.workspace_id)
+        select(Account)
+        .where(Account.workspace_id == ctx.workspace_id)
+        .options(selectinload(Account.signals))
     ).all()
     result = []
     for acct in accounts:
@@ -91,14 +105,9 @@ def list_accounts(
     }
 
 
-@router.get("/{account_id}")
-def get_account(
-    account_id: uuid.UUID,
-    ctx: WorkspaceContext = Depends(get_workspace_context),
-):
-    db = ctx.db
+def _get_account_or_404(ctx: WorkspaceContext, account_id: uuid.UUID) -> Account:
     # Must scope by workspace_id — db.get() alone would leak cross-workspace data
-    account = db.scalar(
+    account = ctx.db.scalar(
         select(Account).where(
             Account.id == account_id,
             Account.workspace_id == ctx.workspace_id,
@@ -106,4 +115,71 @@ def get_account(
     )
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
+    return account
+
+
+@router.get("/{account_id}")
+def get_account(
+    account_id: uuid.UUID,
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+):
+    account = _get_account_or_404(ctx, account_id)
     return {"data": AccountDetail.model_validate(account)}
+
+
+@router.patch("/{account_id}")
+def update_account_status(
+    account_id: uuid.UUID,
+    body: AccountStatusUpdate,
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+):
+    """Set the pipeline status of one account in the caller's workspace."""
+    account = _get_account_or_404(ctx, account_id)
+    previous = account.status
+    if previous != body.status:
+        account.status = body.status
+        ctx.db.commit()
+        logger.info(
+            "Account %s status changed %r -> %r by user %s",
+            account.id, previous, body.status, ctx.user.id,
+        )
+    return {"data": AccountStatusOut.model_validate(account)}
+
+
+@router.get("/{account_id}/notes")
+def list_account_notes(
+    account_id: uuid.UUID,
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+):
+    """All notes on one account in the caller's workspace, oldest first."""
+    account = _get_account_or_404(ctx, account_id)
+    notes = ctx.db.scalars(
+        select(AccountNote)
+        .where(AccountNote.account_id == account.id)
+        .order_by(AccountNote.created_at, AccountNote.id)
+        .options(selectinload(AccountNote.author))
+    ).all()
+    return {"data": [AccountNoteOut.from_model(n) for n in notes]}
+
+
+@router.post("/{account_id}/notes", status_code=201)
+def add_account_note(
+    account_id: uuid.UUID,
+    body: AccountNoteCreate,
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+):
+    """Add a note to one account in the caller's workspace, written by the caller."""
+    account = _get_account_or_404(ctx, account_id)
+    note = AccountNote(
+        workspace_id=account.workspace_id,
+        account_id=account.id,
+        author_id=ctx.user.id,
+        body=body.body,
+    )
+    ctx.db.add(note)
+    ctx.db.commit()
+    # Ids only: note text can hold customer details and stays out of logs.
+    logger.info(
+        "Note %s added to account %s by user %s", note.id, account.id, ctx.user.id
+    )
+    return {"data": AccountNoteOut.from_model(note)}

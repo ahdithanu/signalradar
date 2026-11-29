@@ -16,7 +16,7 @@ import httpx
 
 from app.config import settings
 from app.models.account_source import AccountSource
-from app.ingestion.extractors.base import BaseExtractor, ExtractedEvent
+from app.ingestion.extractors.base import ExtractedEvent
 
 logger = logging.getLogger(__name__)
 

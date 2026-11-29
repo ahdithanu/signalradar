@@ -19,6 +19,10 @@ from app.ingestion.extractors.feed_base import FeedItem
 
 logger = logging.getLogger(__name__)
 
+# FMP takes the API key as a query parameter, and httpx logs full request URLs
+# at INFO — keep the key out of the job logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 
 class FmpMaExtractor:
     """Real FMP M&A feed extractor."""
@@ -36,10 +40,14 @@ class FmpMaExtractor:
             resp.raise_for_status()
             data = resp.json()
         except httpx.HTTPStatusError as e:
-            logger.error("FMP M&A API returned %d: %s", e.response.status_code, str(e)[:200])
+            # Don't log str(e) or the request URL: both contain the API key.
+            logger.error(
+                "FMP M&A API returned %d %s",
+                e.response.status_code, e.response.reason_phrase,
+            )
             return []
         except Exception as e:
-            logger.error("FMP M&A API request failed: %s", str(e)[:200])
+            logger.error("FMP M&A API request failed: %s", type(e).__name__)
             return []
 
         if not isinstance(data, list):

@@ -1,8 +1,9 @@
 import { Radar, BarChart3, Settings, Moon, Sun, LogOut, Building2 } from "lucide-react";
 import { NavLink } from "./NavLink";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { useWorkspace } from "@/auth/WorkspaceProvider";
+import { setTheme } from "@/lib/theme";
 
 const AppHeader = () => {
   const { user, signOut } = useAuth();
@@ -14,17 +15,11 @@ const AppHeader = () => {
     typeof window !== "undefined" && document.documentElement.classList.contains("dark")
   );
 
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("theme", dark ? "dark" : "light");
-  }, [dark]);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("theme");
-    if (saved === "dark") setDark(true);
-    else if (saved === "light") setDark(false);
-    else if (window.matchMedia("(prefers-color-scheme: dark)").matches) setDark(true);
-  }, []);
+  const toggleDark = () => {
+    const next = !dark;
+    setDark(next);
+    setTheme(next);
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -81,7 +76,7 @@ const AppHeader = () => {
         )}
 
         <button
-          onClick={() => setDark((d) => !d)}
+          onClick={toggleDark}
           className="p-1.5 rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-secondary"
           aria-label="Toggle dark mode"
         >

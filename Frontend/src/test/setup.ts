@@ -1,8 +1,20 @@
 import "@testing-library/jest-dom";
 
-// ── Mock localStorage ─────────────────────────────────────────────────────────
-// jsdom provides localStorage but we need spy capabilities.
-// We keep the real implementation and just ensure it's available.
+// ── localStorage ──────────────────────────────────────────────────────────────
+// Node 25+ ships its own `localStorage` global, which is undefined unless Node
+// is started with --localstorage-file and which shadows the one jsdom provides.
+// Point the global back at jsdom's implementation so tests behave the same on
+// every Node version.
+if (typeof globalThis.localStorage?.clear !== "function") {
+  const jsdomWindow = (globalThis as { jsdom?: { window: Window } }).jsdom?.window;
+  if (jsdomWindow) {
+    Object.defineProperty(globalThis, "localStorage", {
+      value: jsdomWindow.localStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
+}
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,

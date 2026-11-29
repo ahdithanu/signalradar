@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Status } from "@/data/mockData";
+import type { Status } from "@/types/dashboard";
 
 const allStatuses: Status[] = ["New", "Reviewing", "Ready for Outreach", "Dismissed"];
 
@@ -13,16 +13,21 @@ const styles: Record<Status, string> = {
 interface StatusSelectProps {
   status: Status;
   onChange: (status: Status) => void;
+  /** A change is being saved — show the control as busy and lock it. */
+  saving?: boolean;
 }
 
-const StatusSelect = ({ status, onChange }: StatusSelectProps) => {
+const StatusSelect = ({ status, onChange, saving = false }: StatusSelectProps) => {
   const [open, setOpen] = useState(false);
 
   return (
     <div className="relative">
       <button
+        disabled={saving}
+        aria-busy={saving}
+        title={saving ? "Saving…" : undefined}
         onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
-        className={`text-xs font-medium px-1.5 py-0.5 rounded border cursor-pointer hover:opacity-80 transition-opacity ${styles[status]}`}
+        className={`text-xs font-medium px-1.5 py-0.5 rounded border transition-opacity ${saving ? "opacity-60 cursor-wait" : "cursor-pointer hover:opacity-80"} ${styles[status]}`}
       >
         {status}
       </button>

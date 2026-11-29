@@ -5,6 +5,7 @@ from app.models.signal import Signal
 from app.models.account_source import AccountSource
 from app.models.raw_event import RawEvent
 from app.models.ingestion_run import IngestionRun
+from app.models.account_note import AccountNote
 
 __all__ = [
     "User",
@@ -15,4 +16,5 @@ __all__ = [
     "AccountSource",
     "RawEvent",
     "IngestionRun",
+    "AccountNote",
 ]

@@ -26,7 +26,6 @@ Skip rules — do NOT create signals for:
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 
 from app.models.raw_event import RawEvent
 from app.ingestion.normalizers.base import NormalizedSignal, SkipEvent

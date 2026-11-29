@@ -1,11 +1,7 @@
-import type { Company } from "@/data/mockData";
+import type { Company } from "@/types/dashboard";
 import { api } from "./client";
 
-interface DashboardResponse {
-  data: Company[];
-}
-
 export async function fetchDashboard(): Promise<Company[]> {
-  const json: DashboardResponse = await api.dashboard();
+  const json = await api.dashboard();
   return json.data;
 }

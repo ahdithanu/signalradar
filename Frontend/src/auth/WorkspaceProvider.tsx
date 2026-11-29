@@ -19,6 +19,7 @@
  *                             auto-select (single workspace), logout cleanup.
  *
  * State machine:
+ *   LOADING → FETCH FAILED → fetchError (retryable; never treated as "0 workspaces")
  *   LOADING → FETCHED(0 workspaces) → NEEDS_CREATION
  *   LOADING → FETCHED(1 workspace)  → AUTO_SELECTED → READY
  *   LOADING → FETCHED(2+ workspaces, valid stored) → READY
@@ -53,8 +54,10 @@ export interface WorkspaceState {
   loading: boolean;
   /** True when user has 2+ workspaces and hasn't picked one. */
   needsSelection: boolean;
-  /** True when user has 0 workspaces and needs one created. */
+  /** True when the backend confirmed the user has 0 workspaces. */
   needsCreation: boolean;
+  /** Set when the workspace list could not be loaded. Retry with refetchWorkspaces. */
+  fetchError: string | null;
   selectWorkspace: (id: string) => void;
   clearWorkspace: () => void;
   resetWorkspace: (reason: string) => void;
@@ -64,7 +67,7 @@ export interface WorkspaceState {
 const WorkspaceContext = createContext<WorkspaceState | undefined>(undefined);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { accessToken, user } = useAuth();
+  const { accessToken, user, loading: authLoading } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
 
   // ── Hydration: mount reads from localStorage, no write ──────────────
@@ -74,6 +77,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const [loading, setLoading] = useState(false);
   const [fetched, setFetched] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Track whether we've already been reset by an error event to prevent loops
   const resetInFlightRef = useRef(false);
@@ -134,18 +138,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (import.meta.env.DEV) {
           console.warn("Failed to fetch workspaces:", res.status);
         }
+        // A failed request says nothing about how many workspaces the user
+        // has. Surface it as an error — treating it as "zero workspaces"
+        // would auto-create a duplicate workspace for an existing user.
+        setFetchError(`Could not load your workspaces (HTTP ${res.status}).`);
         setWorkspaces([]);
         setFetched(true);
         return;
       }
 
       const json = await res.json();
-      const ws: WorkspaceInfo[] = (json.data || []).map((w: any) => ({
+      const ws: WorkspaceInfo[] = ((json.data || []) as WorkspaceInfo[]).map((w) => ({
         id: w.id,
         name: w.name,
         role: w.role,
       }));
       setWorkspaces(ws);
+      setFetchError(null);
       setFetched(true);
 
       // ── Resolve active workspace after fetch ────────────────────────
@@ -166,6 +175,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (import.meta.env.DEV) {
         console.error("Workspace fetch error:", err);
       }
+      setFetchError("Could not reach the server to load your workspaces.");
       setWorkspaces([]);
       setFetched(true);
     } finally {
@@ -176,6 +186,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // ── Fetch on login, clear on logout ──────────────────────────────────
 
   useEffect(() => {
+    // While the session is still being restored `user` is null. That is not
+    // a logout — clearing here would wipe the persisted workspace selection
+    // on every page load.
+    if (authLoading) return;
+
     if (user && accessToken && !fetched) {
       fetchWorkspaces();
     }
@@ -184,8 +199,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setWorkspaces([]);
       mutateWorkspaceId(null);
       setFetched(false);
+      setFetchError(null);
     }
-  }, [user, accessToken, fetched, fetchWorkspaces, mutateWorkspaceId]);
+  }, [authLoading, user, accessToken, fetched, fetchWorkspaces, mutateWorkspaceId]);
 
   // ── Public actions ───────────────────────────────────────────────────
 
@@ -242,7 +258,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // ── Derived state ────────────────────────────────────────────────────
 
   const needsSelection = fetched && workspaces.length > 1 && !activeWorkspaceId;
-  const needsCreation = fetched && workspaces.length === 0;
+  const needsCreation = fetched && !loading && !fetchError && workspaces.length === 0;
 
   return (
     <WorkspaceContext.Provider
@@ -252,6 +268,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         loading,
         needsSelection,
         needsCreation,
+        fetchError,
         selectWorkspace,
         clearWorkspace,
         resetWorkspace,

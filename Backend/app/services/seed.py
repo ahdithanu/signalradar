@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timezone, timedelta
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember
@@ -37,7 +38,6 @@ def seed_dev_context(db: Session) -> int:
         db.flush()
         created += 1
 
-    from sqlalchemy import select
     membership = db.scalar(
         select(WorkspaceMember).where(
             WorkspaceMember.user_id == DEFAULT_USER_ID,
@@ -331,8 +331,8 @@ def seed_accounts(db: Session) -> int:
         existing = db.get(Account, data["id"])
         if existing is not None:
             continue
-        signals_data = data.pop("signals")
-        account = Account(**data)
+        signals_data = data["signals"]
+        account = Account(**{k: v for k, v in data.items() if k != "signals"})
         db.add(account)
         db.flush()
         for sig in signals_data:

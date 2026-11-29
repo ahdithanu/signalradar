@@ -1,4 +1,4 @@
-import { type Company } from "@/data/mockData";
+import { type Company } from "@/types/dashboard";
 import ScoreBadge from "./ScoreBadge";
 import ProbabilityMeter from "./ProbabilityMeter";
 import SignalBadge from "./SignalBadge";
@@ -31,7 +31,9 @@ const OpportunityCard = ({ company: c, onClick }: { company: Company; onClick: (
     <div className="flex items-start justify-between mb-2">
       <div>
         <h3 className="text-sm font-semibold text-foreground">{c.name}</h3>
-        <p className="text-xs text-muted-foreground">{c.industry} · {c.employeeCount} employees</p>
+        <p className="text-xs text-muted-foreground">
+          {[c.industry, c.employeeCount != null ? `${c.employeeCount} employees` : null].filter(Boolean).join(" · ") || "No company details yet"}
+        </p>
       </div>
       <ScoreBadge score={c.opportunityScore} />
     </div>

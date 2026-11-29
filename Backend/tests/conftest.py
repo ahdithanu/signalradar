@@ -9,42 +9,42 @@ from datetime import datetime, timezone, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import Base, get_db
+from app.db import get_db
 from app.main import app
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember
 from app.models.account import Account
 from app.models.signal import Signal
-from app.models.account_source import AccountSource
-from app.models.raw_event import RawEvent
 
 
-# Use the same DB but with isolated transactions per test.
-# For CI you could point to a separate test DB via TEST_DATABASE_URL.
-TEST_DATABASE_URL = settings.database_url
+# Tests run against settings.database_url (the DATABASE_URL env var).
+# Most tests roll back, but test_full_flow and the app's dev seeding commit
+# real rows — point DATABASE_URL at a disposable database, never a live one.
+if settings.is_production:
+    pytest.exit(
+        "Refusing to run tests with APP_ENV=production — "
+        "point DATABASE_URL at a disposable database.",
+        returncode=2,
+    )
 
-engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(settings.database_url, pool_pre_ping=True)
 
 
 @pytest.fixture()
 def db_session():
-    """Yield a Session wrapped in a transaction that gets rolled back."""
+    """Yield a Session wrapped in a transaction that gets rolled back.
+
+    join_transaction_mode="create_savepoint" makes commit()/rollback() inside
+    the code under test act on a SAVEPOINT, so the outer transaction always
+    rolls back at teardown.
+    """
     connection = engine.connect()
     transaction = connection.begin()
-    session = Session(bind=connection)
-
-    # Make session.begin_nested() work inside the outer transaction
-    nested = connection.begin_nested()
-
-    @event.listens_for(session, "after_transaction_end")
-    def restart_savepoint(session, transaction_obj):
-        nonlocal nested
-        if transaction_obj.nested and not transaction_obj._parent.nested:
-            nested = connection.begin_nested()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
 
     yield session
 

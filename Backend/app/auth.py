@@ -52,13 +52,25 @@ class WorkspaceContext:
 # with an ES256 key; the shared HS256 `SUPABASE_JWT_SECRET` no longer applies.
 # We fetch the public keys once per hour and match tokens by `kid`.
 _JWKS_TTL_SEC = 3600
+# Minimum gap between network fetches. Bounds both forced refreshes (a stream
+# of tokens with made-up `kid`s must not turn every request into an outbound
+# call) and retries while Supabase is unreachable.
+_JWKS_MIN_FETCH_INTERVAL_SEC = 30
 _ASYMMETRIC_ALGS = {"ES256", "RS256", "EdDSA"}
 _jwks_cache: dict | None = None
 _jwks_fetched_at: float = 0.0
+_jwks_last_attempt_at: float = 0.0
+
+
+def _auth_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Authentication service unavailable. Try again shortly.",
+    )
 
 
 def _fetch_jwks(force: bool = False) -> dict:
-    global _jwks_cache, _jwks_fetched_at
+    global _jwks_cache, _jwks_fetched_at, _jwks_last_attempt_at
     now = time.time()
     if _jwks_cache is not None and not force and (now - _jwks_fetched_at) < _JWKS_TTL_SEC:
         return _jwks_cache
@@ -67,11 +79,27 @@ def _fetch_jwks(force: bool = False) -> dict:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="SUPABASE_URL is not configured",
         )
+    if (now - _jwks_last_attempt_at) < _JWKS_MIN_FETCH_INTERVAL_SEC:
+        if _jwks_cache is not None:
+            return _jwks_cache
+        raise _auth_unavailable()
+
+    _jwks_last_attempt_at = now
     url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-    with urllib.request.urlopen(url, timeout=5) as resp:
-        _jwks_cache = json.loads(resp.read())
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            jwks = json.loads(resp.read())
+    except Exception as exc:  # network error, timeout, bad JSON
+        logger.error("JWKS fetch failed (%s): %s", url, exc)
+        if _jwks_cache is not None:
+            # Keep verifying with the keys we have rather than locking every
+            # user out during a Supabase blip.
+            return _jwks_cache
+        raise _auth_unavailable()
+
+    _jwks_cache = jwks
     _jwks_fetched_at = now
-    return _jwks_cache
+    return jwks
 
 
 def _find_jwk_for_kid(kid: str) -> dict | None:
@@ -176,6 +204,45 @@ def _upsert_user(db: Session, user_id: uuid.UUID, email: str) -> User:
     return user
 
 
+def _authenticate(db: Session, authorization: str | None) -> User:
+    """Validate the `Authorization: Bearer <jwt>` header and return the user.
+
+    Upserts the User row from the token claims. Does not commit — the calling
+    dependency owns the transaction.
+    """
+    if not authorization:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing Authorization header",
+        )
+
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Authorization header format (expected 'Bearer <token>')",
+        )
+
+    claims = _decode_supabase_jwt(parts[1])
+    user_id_str = claims.get("sub")
+    email = claims.get("email", "")
+    if not user_id_str:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token missing 'sub' claim",
+        )
+
+    try:
+        user_id = uuid.UUID(user_id_str)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid user ID in token",
+        )
+
+    return _upsert_user(db, user_id, email)
+
+
 def _resolve_workspace(db: Session, user: User) -> tuple[uuid.UUID, str]:
     """Resolve workspace for an authenticated user with no X-Workspace-Id header.
 
@@ -278,38 +345,7 @@ def get_authenticated_user(
         ctx = _ensure_dev_context(db)
         return AuthenticatedUser(user=ctx.user, db=db)
 
-    if not authorization:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing Authorization header",
-        )
-
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Authorization header format (expected 'Bearer <token>')",
-        )
-    token = parts[1]
-
-    claims = _decode_supabase_jwt(token)
-    user_id_str = claims.get("sub")
-    email = claims.get("email", "")
-    if not user_id_str:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token missing 'sub' claim",
-        )
-
-    try:
-        user_id = uuid.UUID(user_id_str)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid user ID in token",
-        )
-
-    user = _upsert_user(db, user_id, email)
+    user = _authenticate(db, authorization)
     db.commit()
     return AuthenticatedUser(user=user, db=db)
 
@@ -347,39 +383,7 @@ def get_workspace_context(
         return ctx
 
     # --- Auth enabled: validate JWT ---
-    if not authorization:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing Authorization header",
-        )
-
-    # Extract Bearer token
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Authorization header format (expected 'Bearer <token>')",
-        )
-    token = parts[1]
-
-    claims = _decode_supabase_jwt(token)
-    user_id_str = claims.get("sub")
-    email = claims.get("email", "")
-    if not user_id_str:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token missing 'sub' claim",
-        )
-
-    try:
-        user_id = uuid.UUID(user_id_str)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid user ID in token",
-        )
-
-    user = _upsert_user(db, user_id, email)
+    user = _authenticate(db, authorization)
 
     # --- Resolve workspace ---
     if x_workspace_id:

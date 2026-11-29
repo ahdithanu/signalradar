@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { companies } from "@/data/mockData";
+import { useMemo, useState } from "react";
 import AppHeader from "@/components/AppHeader";
+import { useDashboard } from "@/hooks/useDashboard";
+import { TIME_PERIODS, loadPreferences, periodToDays } from "@/lib/preferences";
+import type { Company, SignalType } from "@/types/dashboard";
+import { Loader2, AlertCircle, Inbox } from "lucide-react";
 import {
   AreaChart,
   Area,
@@ -15,60 +18,6 @@ import {
   Legend,
 } from "recharts";
 
-interface UserPreferences {
-  defaultTimePeriod: "7d" | "30d" | "90d" | "All";
-  notifications: {
-    newSignals: boolean;
-    statusChanges: boolean;
-    dailyDigest: boolean;
-    weeklyReport: boolean;
-    highProbabilityAlerts: boolean;
-  };
-  display: {
-    compactView: boolean;
-    showDismissed: boolean;
-  };
-}
-
-const DEFAULT_PREFS: UserPreferences = {
-  defaultTimePeriod: "30d",
-  notifications: {
-    newSignals: true,
-    statusChanges: true,
-    dailyDigest: false,
-    weeklyReport: true,
-    highProbabilityAlerts: true,
-  },
-  display: {
-    compactView: false,
-    showDismissed: false,
-  },
-};
-
-const loadPreferences = (): UserPreferences => {
-  if (typeof window === "undefined") return DEFAULT_PREFS;
-  try {
-    const saved = localStorage.getItem("user_preferences");
-    return saved ? { ...DEFAULT_PREFS, ...JSON.parse(saved) } : DEFAULT_PREFS;
-  } catch {
-    return DEFAULT_PREFS;
-  }
-};
-
-const TIME_PERIOD_MAP: Record<string, number> = {
-  "7d": 7,
-  "30d": 30,
-  "90d": 90,
-  All: Infinity,
-};
-
-const STATUS_COLORS: Record<string, string> = {
-  New: "hsl(217, 91%, 53%)",
-  Reviewing: "hsl(45, 93%, 47%)",
-  "Ready for Outreach": "hsl(160, 84%, 39%)",
-  Dismissed: "hsl(215, 16%, 47%)",
-};
-
 const INDUSTRY_COLORS = [
   "hsl(217, 91%, 53%)",
   "hsl(160, 84%, 39%)",
@@ -79,16 +28,34 @@ const INDUSTRY_COLORS = [
   "hsl(330, 70%, 50%)",
 ];
 
-const TIME_PERIODS = [
-  { label: "7d", days: 7 },
-  { label: "30d", days: 30 },
-  { label: "90d", days: 90 },
-  { label: "All", days: Infinity },
-] as const;
+// Every signal type the backend emits, in chart stacking order.
+const SIGNAL_SERIES: { type: SignalType; label: string; color: string }[] = [
+  { type: "funding", label: "Funding", color: "hsl(217, 91%, 53%)" },
+  { type: "hiring", label: "Hiring", color: "hsl(160, 84%, 39%)" },
+  { type: "growth", label: "Growth", color: "hsl(45, 93%, 47%)" },
+  { type: "product_launch", label: "Product Launch", color: "hsl(258, 90%, 66%)" },
+  { type: "positioning_shift", label: "Positioning Shift", color: "hsl(350, 80%, 58%)" },
+  { type: "partnership", label: "Partnership", color: "hsl(190, 80%, 42%)" },
+];
+
+const emptyWeek = (): Record<SignalType, number> => ({
+  funding: 0,
+  hiring: 0,
+  growth: 0,
+  product_launch: 0,
+  positioning_shift: 0,
+  partnership: 0,
+});
+
+const NO_COMPANIES: Company[] = [];
 
 const Analytics = () => {
-  const prefs = useMemo(loadPreferences, []);
-  const [periodDays, setPeriodDays] = useState<number>(TIME_PERIOD_MAP[prefs.defaultTimePeriod] ?? 30);
+  const { data, isLoading, isError, error } = useDashboard();
+  const companies = data ?? NO_COMPANIES;
+
+  const [periodDays, setPeriodDays] = useState<number>(() =>
+    periodToDays(loadPreferences().defaultTimePeriod)
+  );
 
   // Filter companies that have at least one signal within the period
   const cutoffDate = useMemo(() => {
@@ -100,50 +67,45 @@ const Analytics = () => {
 
   const filteredCompanies = useMemo(
     () => companies.filter((c) => c.signals.some((s) => new Date(s.date) >= cutoffDate)),
-    [cutoffDate]
+    [companies, cutoffDate]
   );
 
   const filteredSignals = useMemo(
     () => companies.flatMap((c) => c.signals.filter((s) => new Date(s.date) >= cutoffDate).map((s) => ({ ...s, companyName: c.name }))),
-    [cutoffDate]
+    [companies, cutoffDate]
   );
 
   // Signals over time (grouped by week)
   const signalsOverTime = useMemo(() => {
-    const byWeek = new Map<string, { funding: number; hiring: number; growth: number; product_launch: number }>();
+    const byWeek = new Map<string, Record<SignalType, number>>();
     filteredSignals.forEach((s) => {
       const d = new Date(s.date);
       const weekStart = new Date(d);
       weekStart.setDate(d.getDate() - d.getDay());
       const key = weekStart.toISOString().slice(0, 10);
-      if (!byWeek.has(key)) byWeek.set(key, { funding: 0, hiring: 0, growth: 0, product_launch: 0 });
-      byWeek.get(key)![s.type]++;
+      if (!byWeek.has(key)) byWeek.set(key, emptyWeek());
+      const counts = byWeek.get(key)!;
+      // Unknown types are ignored rather than producing NaN series.
+      if (s.type in counts) counts[s.type]++;
     });
     return Array.from(byWeek.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, counts]) => ({
         week: new Date(week).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
         ...counts,
-        total: counts.funding + counts.hiring + counts.growth + counts.product_launch,
       }));
   }, [filteredSignals]);
-
-  // Conversion by status
-  const statusBreakdown = useMemo(() => {
-    const counts: Record<string, number> = {};
-    filteredCompanies.forEach((c) => { counts[c.status] = (counts[c.status] || 0) + 1; });
-    return Object.entries(counts).map(([name, value]) => ({ name, value }));
-  }, [filteredCompanies]);
 
   // Top industries by avg opportunity score
   const industryPerformance = useMemo(() => {
     const byIndustry = new Map<string, { totalScore: number; count: number; totalProb: number }>();
     filteredCompanies.forEach((c) => {
-      const existing = byIndustry.get(c.industry) || { totalScore: 0, count: 0, totalProb: 0 };
+      const industry = c.industry ?? "Unclassified";
+      const existing = byIndustry.get(industry) || { totalScore: 0, count: 0, totalProb: 0 };
       existing.totalScore += c.opportunityScore;
       existing.totalProb += c.opportunityProbability;
       existing.count++;
-      byIndustry.set(c.industry, existing);
+      byIndustry.set(industry, existing);
     });
     return Array.from(byIndustry.entries())
       .map(([industry, data]) => ({
@@ -155,18 +117,48 @@ const Analytics = () => {
       .sort((a, b) => b.avgScore - a.avgScore);
   }, [filteredCompanies]);
 
-  // Pipeline funnel data
-  const funnelData = useMemo(() => {
-    const stages = ["New", "Reviewing", "Ready for Outreach"] as const;
-    const colors = ["hsl(217, 91%, 53%)", "hsl(45, 93%, 47%)", "hsl(160, 84%, 39%)"];
-    const counts = stages.map((stage) => filteredCompanies.filter((c) => c.status === stage).length);
-    return stages.map((stage, i) => ({ name: stage, value: counts[i], fill: colors[i] }));
-  }, [filteredCompanies]);
-
   // Summary stats
   const totalSignals = filteredSignals.length;
   const avgScore = filteredCompanies.length ? Math.round(filteredCompanies.reduce((sum, c) => sum + c.opportunityScore, 0) / filteredCompanies.length) : 0;
   const readyCount = filteredCompanies.filter((c) => c.status === "Ready for Outreach").length;
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AppHeader />
+        <div className="flex flex-col items-center justify-center py-32 text-muted-foreground">
+          <Loader2 size={24} className="animate-spin mb-3" />
+          <p className="text-sm">Loading analytics...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AppHeader />
+        <div className="flex flex-col items-center justify-center py-32 text-destructive">
+          <AlertCircle size={24} className="mb-3" />
+          <p className="text-sm font-medium">Failed to load analytics</p>
+          <p className="text-xs text-muted-foreground mt-1">{error?.message || "Unknown error"}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (companies.length === 0) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AppHeader />
+        <div className="flex flex-col items-center justify-center py-32 text-muted-foreground">
+          <Inbox size={24} className="mb-3" />
+          <p className="text-sm font-medium">No accounts found</p>
+          <p className="text-xs mt-1">Analytics appear once this workspace has accounts with signals.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -177,7 +169,7 @@ const Analytics = () => {
         <div className="flex items-center gap-1 bg-secondary rounded-lg p-0.5">
           {TIME_PERIODS.map((p) => (
             <button
-              key={p.label}
+              key={p.value}
               onClick={() => setPeriodDays(p.days)}
               className={`text-xs px-3 py-1.5 rounded-md transition-colors font-medium ${
                 periodDays === p.days
@@ -185,7 +177,7 @@ const Analytics = () => {
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {p.label}
+              {p.shortLabel}
             </button>
           ))}
         </div>
@@ -219,16 +211,19 @@ const Analytics = () => {
                   fontSize: 12,
                 }}
               />
-              <Area type="monotone" dataKey="funding" stackId="1" fill="hsl(217, 91%, 53%)" stroke="hsl(217, 91%, 53%)" fillOpacity={0.6} />
-              <Area type="monotone" dataKey="hiring" stackId="1" fill="hsl(160, 84%, 39%)" stroke="hsl(160, 84%, 39%)" fillOpacity={0.6} />
-              <Area type="monotone" dataKey="growth" stackId="1" fill="hsl(45, 93%, 47%)" stroke="hsl(45, 93%, 47%)" fillOpacity={0.6} />
-              <Area type="monotone" dataKey="product_launch" stackId="1" fill="hsl(258, 90%, 66%)" stroke="hsl(258, 90%, 66%)" fillOpacity={0.6} />
-              <Legend
-                formatter={(value: string) =>
-                  value === "product_launch" ? "Product Launch" : value.charAt(0).toUpperCase() + value.slice(1)
-                }
-                wrapperStyle={{ fontSize: 11 }}
-              />
+              {SIGNAL_SERIES.map((series) => (
+                <Area
+                  key={series.type}
+                  type="monotone"
+                  dataKey={series.type}
+                  name={series.label}
+                  stackId="1"
+                  fill={series.color}
+                  stroke={series.color}
+                  fillOpacity={0.6}
+                />
+              ))}
+              <Legend wrapperStyle={{ fontSize: 11 }} />
             </AreaChart>
           </ResponsiveContainer>
         </ChartCard>

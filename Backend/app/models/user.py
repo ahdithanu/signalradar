@@ -39,7 +39,7 @@ class User(Base):
     )
 
     workspace_memberships: Mapped[list["WorkspaceMember"]] = relationship(
-        "WorkspaceMember", back_populates="user", lazy="selectin"
+        "WorkspaceMember", back_populates="user"
     )
 
 

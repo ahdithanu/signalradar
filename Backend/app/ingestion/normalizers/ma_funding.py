@@ -10,7 +10,7 @@ Both sides of a deal are actionable for outbound.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from app.ingestion.normalizers.base import NormalizedSignal, SkipEvent
 from app.models.raw_event import RawEvent

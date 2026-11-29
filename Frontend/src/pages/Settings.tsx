@@ -3,58 +3,19 @@ import AppHeader from "@/components/AppHeader";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
-
-type TimePeriod = "7" | "30" | "90" | "all";
-
-interface UserPreferences {
-  defaultTimePeriod: TimePeriod;
-  notifications: {
-    newSignals: boolean;
-    statusChanges: boolean;
-    weeklyDigest: boolean;
-    highScoreAlerts: boolean;
-  };
-  display: {
-    compactView: boolean;
-    showDismissed: boolean;
-  };
-}
-
-const DEFAULT_PREFS: UserPreferences = {
-  defaultTimePeriod: "90",
-  notifications: {
-    newSignals: true,
-    statusChanges: true,
-    weeklyDigest: false,
-    highScoreAlerts: true,
-  },
-  display: {
-    compactView: false,
-    showDismissed: true,
-  },
-};
-
-const loadPrefs = (): UserPreferences => {
-  try {
-    const raw = localStorage.getItem("user_preferences");
-    return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
-  } catch {
-    return DEFAULT_PREFS;
-  }
-};
-
-const TIME_OPTIONS: { value: TimePeriod; label: string }[] = [
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "all", label: "All time" },
-];
+import {
+  DEFAULT_PREFERENCES,
+  TIME_PERIODS,
+  loadPreferences,
+  savePreferences,
+  type UserPreferences,
+} from "@/lib/preferences";
 
 const Settings = () => {
-  const [prefs, setPrefs] = useState<UserPreferences>(loadPrefs);
+  const [prefs, setPrefs] = useState<UserPreferences>(loadPreferences);
 
   useEffect(() => {
-    localStorage.setItem("user_preferences", JSON.stringify(prefs));
+    savePreferences(prefs);
   }, [prefs]);
 
   const updateNotif = (key: keyof UserPreferences["notifications"], val: boolean) => {
@@ -66,7 +27,7 @@ const Settings = () => {
   };
 
   const handleReset = () => {
-    setPrefs(DEFAULT_PREFS);
+    setPrefs(DEFAULT_PREFERENCES);
     toast({ title: "Preferences reset", description: "All settings restored to defaults." });
   };
 
@@ -82,7 +43,7 @@ const Settings = () => {
         {/* Default Time Period */}
         <Section title="Default Time Period" description="Choose the default date range for analytics charts.">
           <div className="flex flex-wrap gap-2">
-            {TIME_OPTIONS.map((opt) => (
+            {TIME_PERIODS.map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => setPrefs((p) => ({ ...p, defaultTimePeriod: opt.value }))}

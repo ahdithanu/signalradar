@@ -1,5 +1,5 @@
 import { DollarSign, Users, TrendingUp, Rocket, Crosshair, Handshake } from "lucide-react";
-import type { SignalType } from "@/data/mockData";
+import type { SignalType } from "@/types/dashboard";
 
 interface SignalBadgeProps {
   type: SignalType;

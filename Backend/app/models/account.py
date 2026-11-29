@@ -38,7 +38,7 @@ class Account(Base):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="New")
     why_now: Mapped[str | None] = mapped_column(Text, nullable=True)
     suggested_outreach_angle: Mapped[str | None] = mapped_column(Text, nullable=True)
-    recommended_buyer_persona: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    recommended_buyer_persona: Mapped[list | None] = mapped_column(JSON, nullable=True)
     strategic_intelligence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
@@ -47,7 +47,9 @@ class Account(Base):
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
 
-    signals: Mapped[list["Signal"]] = relationship("Signal", back_populates="account", lazy="selectin")
+    # Lazy by default — callers that need signals for many accounts must ask
+    # for them explicitly with selectinload(Account.signals).
+    signals: Mapped[list["Signal"]] = relationship("Signal", back_populates="account")
 
 
 # Import here to avoid circular — Signal is defined in signal.py

@@ -1,10 +1,11 @@
 /**
  * WorkspaceGate — renders children only when a valid workspace is active.
  *
- * Handles three blocking states:
- *   1. loading       → spinner
- *   2. needsCreation → creates first workspace automatically
- *   3. needsSelection → shows WorkspaceSelector
+ * Handles four blocking states:
+ *   1. loading        → spinner
+ *   2. fetchError     → error with retry (workspace list could not be loaded)
+ *   3. needsCreation  → creates first workspace automatically
+ *   4. needsSelection → shows WorkspaceSelector
  *
  * Only passes through to children when activeWorkspaceId is set.
  */
@@ -16,12 +17,20 @@ import WorkspaceSelector from "@/components/WorkspaceSelector";
 import { Loader2 } from "lucide-react";
 
 export function WorkspaceGate({ children }: { children: React.ReactNode }) {
-  const { loading, needsSelection, needsCreation, activeWorkspaceId, refetchWorkspaces } =
-    useWorkspace();
+  const {
+    loading,
+    needsSelection,
+    needsCreation,
+    activeWorkspaceId,
+    fetchError,
+    refetchWorkspaces,
+  } = useWorkspace();
   const { accessToken } = useAuth();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const attemptedRef = useRef(false);
+  // Bumped by "Try again" so the create effect re-runs.
+  const [createAttempt, setCreateAttempt] = useState(0);
 
   // ── Auto-create workspace for new users with 0 workspaces ────────────
   useEffect(() => {
@@ -58,7 +67,7 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
       .finally(() => {
         setCreating(false);
       });
-  }, [needsCreation, accessToken, creating, refetchWorkspaces]);
+  }, [needsCreation, accessToken, creating, refetchWorkspaces, createAttempt]);
 
   // Reset attempt flag when user changes (e.g., logout → login as different user)
   useEffect(() => {
@@ -91,10 +100,32 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
             onClick={() => {
               attemptedRef.current = false;
               setCreateError(null);
+              setCreateAttempt((n) => n + 1);
             }}
             className="px-4 py-2 text-sm rounded bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Workspace list could not be loaded ───────────────────────────────
+
+  if (fetchError && !activeWorkspaceId) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background px-4">
+        <div className="w-full max-w-sm border rounded-lg bg-card p-6 text-center">
+          <p className="text-sm text-destructive mb-1">{fetchError}</p>
+          <p className="text-xs text-muted-foreground mb-3">
+            The server may be starting up. Your data has not been changed.
+          </p>
+          <button
+            onClick={() => refetchWorkspaces()}
+            className="px-4 py-2 text-sm rounded bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            Retry
           </button>
         </div>
       </div>
