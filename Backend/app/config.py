@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _backend_dir = Path(__file__).resolve().parent.parent
@@ -31,6 +32,10 @@ class Settings(BaseSettings):
     # Fail closed: authentication is on unless explicitly disabled, and it may
     # only be disabled when APP_ENV is development or test (see config_errors).
     auth_enabled: bool = True
+
+    # Logging: "json" (one JSON object per line) or "text" for local reading
+    log_format: Literal["json", "text"] = "json"
+    log_level: str = "INFO"
 
     # Request limits (see docs/adr/0004-request-limits.md)
     rate_limit_per_minute: int = 240  # per user, per API process; 0 disables

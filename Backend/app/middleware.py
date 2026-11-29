@@ -3,6 +3,70 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
+import time
+import uuid
+
+from app.logging_config import request_id_var
+
+access_logger = logging.getLogger("app.access")
+
+# Accept a caller's request ID only if it is short and log-safe.
+_SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# Polled by the platform every few seconds; logged at DEBUG to avoid noise.
+_QUIET_PATHS = {"/health"}
+
+
+class RequestContextMiddleware:
+    """Assign each request an ID, echo it in X-Request-Id, and log one access line.
+
+    The ID comes from the caller's X-Request-Id header when it is safe to log,
+    otherwise a new one is generated. It is available to every log record
+    written while the request is handled. The access line records method,
+    path (without the query string, which can hold search terms or personal
+    data), status and duration.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        incoming = dict(scope["headers"]).get(b"x-request-id", b"").decode("latin-1")
+        request_id = incoming if _SAFE_REQUEST_ID.match(incoming) else uuid.uuid4().hex
+        token = request_id_var.set(request_id)
+        started = time.perf_counter()
+        status_code = 500
+
+        async def send_with_request_id(message):
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+                headers = list(message.get("headers", []))
+                headers.append((b"x-request-id", request_id.encode()))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_request_id)
+        finally:
+            path = scope.get("path", "")
+            access_logger.log(
+                logging.DEBUG if path in _QUIET_PATHS else logging.INFO,
+                "%s %s %s",
+                scope.get("method", ""), path, status_code,
+                extra={"fields": {
+                    "method": scope.get("method", ""),
+                    "path": path,
+                    "status": status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                }},
+            )
+            request_id_var.reset(token)
 
 
 class _BodyTooLarge(Exception):

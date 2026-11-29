@@ -4,11 +4,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.db import SessionLocal
-from app.middleware import BodySizeLimitMiddleware
+from app.logging_config import configure_logging
+from app.middleware import BodySizeLimitMiddleware, RequestContextMiddleware
 from app.models import Account, Signal, AccountSource, RawEvent, User, Workspace, WorkspaceMember  # noqa: F401
 from app.routes import health, accounts, signals, workspaces, admin
 
-logging.basicConfig(level=logging.INFO)
+configure_logging(settings.log_format, settings.log_level)
 logger = logging.getLogger(__name__)
 
 
@@ -73,6 +74,9 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["X-Request-Id"],
 )
+# Outermost, so every response (including 413 and CORS preflight) gets a
+# request ID and an access-log line.
+app.add_middleware(RequestContextMiddleware)
 app.include_router(health.router)
 app.include_router(accounts.router)
 app.include_router(signals.router)

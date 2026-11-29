@@ -27,6 +27,7 @@ import urllib.request
 import uuid
 
 from app.config import settings
+from app.logging_config import configure_logging
 from app.db import SessionLocal
 from app.models import (  # noqa: F401 — ensure all models loaded
     Account, Signal, RawEvent, IngestionRun,
@@ -35,10 +36,7 @@ from app.models import (  # noqa: F401 — ensure all models loaded
 from app.ingestion.feed_runner import run_feed
 from app.ingestion.normalizers.ma_funding import MaFundingNormalizer
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+configure_logging(settings.log_format, settings.log_level)
 logger = logging.getLogger(__name__)
 
 # System workspace for the shared daily feed.

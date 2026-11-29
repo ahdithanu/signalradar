@@ -21,7 +21,7 @@ services:
       dockerfile: Dockerfile
     # Apply migrations before starting: a fresh database has no tables, and
     # the dev seeding that runs at startup would crash the app.
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"
     ports:
       - "8000:8000"
     depends_on:
@@ -31,6 +31,7 @@ services:
       DATABASE_URL: postgresql://signal_user:signal_pass@db:5432/signal_radar
       APP_ENV: development
       APP_DEBUG: "true"
+      LOG_FORMAT: text
       CORS_ORIGINS: "http://localhost:3000,http://localhost:5173,http://localhost:8080"
       AUTH_ENABLED: "false"
       SUPABASE_JWT_SECRET: ""

@@ -21,6 +21,8 @@ import sys
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 
+from app.config import settings
+from app.logging_config import configure_logging
 from app.db import SessionLocal
 from app.jobs.daily_feed import SYSTEM_WORKSPACE_ID
 from app.models import Account
@@ -32,10 +34,7 @@ from app.services.scoring import (
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+configure_logging(settings.log_format, settings.log_level)
 logger = logging.getLogger(__name__)
 
 
