@@ -1,0 +1,19 @@
+# Direct runtime dependencies. requirements.txt is the generated lock file:
+# never edit it by hand. After changing this file, regenerate it with
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe requirements.in
+# (pip-tools 7.x, Python 3.13), then regenerate requirements-dev.txt too.
+#
+# Floors marked "security" exist to keep a fixed advisory out; see
+# docs/adr/0002-python-dependency-locking.md.
+
+fastapi>=0.139            # needs Starlette 1.x (security, see below)
+starlette>=1.3.1          # security: 7 advisories fixed by 1.3.1
+uvicorn[standard]~=0.34.3
+sqlalchemy~=2.0.41
+alembic~=1.15.2
+psycopg2-binary~=2.9.10
+pydantic~=2.11
+pydantic-settings~=2.9
+python-dotenv>=1.2.2      # security: PYSEC-2026-2270 (used by pydantic-settings)
+httpx~=0.28.1
+python-jose[cryptography]==3.5.0

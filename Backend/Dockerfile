@@ -2,15 +2,18 @@ FROM python:3.13-slim
 
 WORKDIR /app
 
-# Install system deps for psycopg2
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev gcc && \
-    rm -rf /var/lib/apt/lists/*
-
+# requirements.txt is a hash-locked file (see requirements.in); every package
+# installs from a prebuilt wheel, including psycopg2-binary, so no compiler or
+# libpq headers are needed. Test tooling lives in requirements-dev.txt and is
+# not installed here.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 COPY . .
+
+# Run as an unprivileged user.
+RUN useradd --create-home --uid 10001 app
+USER app
 
 EXPOSE 8000
 
