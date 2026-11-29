@@ -120,6 +120,16 @@ def main() -> None:
 
     _keepalive_ping_supabase()
 
+    if settings.is_production and not args.real:
+        # Simulated data is never written to production. The cron keeps
+        # running for the keepalive ping above; ingestion resumes once real
+        # sources are configured (see docs/adr/0006-pause-simulated-feed.md).
+        logger.warning(
+            "Simulated feed skipped: APP_ENV=production and --real not given. "
+            "Keepalive ping sent; no data written."
+        )
+        return
+
     # Select extractor
     if args.real:
         if not settings.fmp_api_key:

@@ -37,19 +37,30 @@ def register_normalizer(event_type: str, normalizer: BaseNormalizer) -> None:
 
 
 def _dedup_raw_event(
-    db: Session, event: ExtractedEvent, content_hash: str
+    db: Session, workspace_id: uuid.UUID, event: ExtractedEvent, content_hash: str
 ) -> bool:
-    """Return True if this event already exists (should be skipped)."""
+    """Return True if this workspace already stored this event (skip it).
+
+    Scoped to the workspace: the same public event is evidence for every
+    workspace that tracks the company, and one tenant's data must never
+    decide what another tenant can ingest.
+    """
     if event.external_id:
         exists = db.scalar(
-            select(RawEvent.id).where(RawEvent.external_id == event.external_id)
+            select(RawEvent.id).where(
+                RawEvent.workspace_id == workspace_id,
+                RawEvent.external_id == event.external_id,
+            )
         )
         if exists:
             return True
 
     # Fallback: content hash dedup
     exists = db.scalar(
-        select(RawEvent.id).where(RawEvent.content_hash == content_hash)
+        select(RawEvent.id).where(
+            RawEvent.workspace_id == workspace_id,
+            RawEvent.content_hash == content_hash,
+        )
     )
     return exists is not None
 
@@ -116,7 +127,8 @@ def run_extraction(
 
     # Track external_ids and content_hashes seen within this batch
     # to catch duplicates before they hit the DB unique constraint.
-    seen_external_ids: set[str] = set()
+    # A batch can span workspaces, so external_ids are keyed by workspace.
+    seen_external_ids: set[tuple[uuid.UUID, str]] = set()
     seen_content_hashes: set[str] = set()
 
     for source in sources:
@@ -142,7 +154,8 @@ def run_extraction(
             stats["events_extracted"] += 1
 
             # In-batch dedup: external_id
-            if event_data.external_id and event_data.external_id in seen_external_ids:
+            batch_key = (source.workspace_id, event_data.external_id)
+            if event_data.external_id and batch_key in seen_external_ids:
                 logger.info(
                     "In-batch dedup: external_id=%s already seen this run",
                     event_data.external_id,
@@ -157,7 +170,7 @@ def run_extraction(
             )
 
             # DB dedup
-            if _dedup_raw_event(db, event_data, content_hash):
+            if _dedup_raw_event(db, source.workspace_id, event_data, content_hash):
                 stats["events_deduped"] += 1
                 continue
 
@@ -173,7 +186,7 @@ def run_extraction(
             if dry_run:
                 stats["events_stored"] += 1
                 if event_data.external_id:
-                    seen_external_ids.add(event_data.external_id)
+                    seen_external_ids.add(batch_key)
                 seen_content_hashes.add(content_hash)
                 logger.info(
                     "[DRY RUN] Would store event: %s %s",
@@ -201,7 +214,7 @@ def run_extraction(
 
             # Track for in-batch dedup
             if event_data.external_id:
-                seen_external_ids.add(event_data.external_id)
+                seen_external_ids.add(batch_key)
             seen_content_hashes.add(content_hash)
             stats["events_stored"] += 1
             stored_for_source += 1
