@@ -22,7 +22,6 @@ class DashboardAccount(BaseModel):
     fundingStage: str | None
     status: str
     opportunityScore: float
-    opportunityProbability: float
     signals: list[DashboardSignal]
     whyNow: str | None
     recommendedBuyerPersona: list[str]

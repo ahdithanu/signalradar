@@ -58,7 +58,6 @@ function company(id: string, name: string, status: Status): Company {
     employeeCount: 120,
     fundingStage: "Series B",
     opportunityScore: 34.5,
-    opportunityProbability: 0.35,
     signals: [
       {
         type: "funding",

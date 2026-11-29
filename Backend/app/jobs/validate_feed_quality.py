@@ -28,7 +28,6 @@ from app.jobs.daily_feed import SYSTEM_WORKSPACE_ID
 from app.models import Account
 from app.services.scoring import (
     compute_account_score,
-    opportunity_probability,
     days_ago,
 )
 from sqlalchemy import select
@@ -50,7 +49,6 @@ class OutboundOpportunity:
     company: str
     ticker: str | None
     opportunity_score: float
-    opportunity_probability: float
     signal_summary: str
     why_it_matters: str
     recommended_contact_title: str
@@ -236,7 +234,6 @@ def validate_feed(limit: int = 15) -> list[OutboundOpportunity]:
 
         results = []
         for rank, (acct, score) in enumerate(top, 1):
-            prob = opportunity_probability(score)
             v, v_reason = _verdict(acct, score)
 
             results.append(OutboundOpportunity(
@@ -244,7 +241,6 @@ def validate_feed(limit: int = 15) -> list[OutboundOpportunity]:
                 company=acct.name,
                 ticker=acct.ticker,
                 opportunity_score=score,
-                opportunity_probability=prob,
                 signal_summary=_signal_summary(acct),
                 why_it_matters=_why_it_matters(acct),
                 recommended_contact_title=_recommended_contact_title(acct),
@@ -280,7 +276,7 @@ def _print_table(opportunities: list[OutboundOpportunity]) -> None:
         verdict_icon = {"strong": "[OK]", "mediocre": "[~~]", "junk": "[XX]"}[o.verdict]
         print(f"\n{'─' * 100}")
         print(f"#{o.rank}  {verdict_icon}  {o.company} ({o.ticker or 'private'})")
-        print(f"     Score: {o.opportunity_score}  |  Probability: {o.opportunity_probability}  |  Urgency: {o.urgency}")
+        print(f"     Score: {o.opportunity_score}  |  Urgency: {o.urgency}")
         print(f"     Signal:  {o.signal_summary}")
         print(f"     Why:     {o.why_it_matters}")
         print(f"     Contact: {o.recommended_contact_title}")

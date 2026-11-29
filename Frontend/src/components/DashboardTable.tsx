@@ -1,7 +1,6 @@
 import { useState, useMemo } from "react";
 import { type Company, type SignalType, type Status } from "@/types/dashboard";
 import ScoreBadge from "./ScoreBadge";
-import ProbabilityMeter from "./ProbabilityMeter";
 import SignalBadge from "./SignalBadge";
 import { ArrowUpDown, Download, FileText, Filter, Search, X } from "lucide-react";
 import StatusSelect from "./StatusSelect";
@@ -90,10 +89,10 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
   const exportCSV = () => {
     const toExport = getExportData();
     if (!toExport.length) return;
-    const headers = ["Company", "Industry", "Employees", "Funding Stage", "Score", "Probability", "Status", "Signals", "Why Now", "Buyer Persona", "Outreach Angle"];
+    const headers = ["Company", "Industry", "Employees", "Funding Stage", "Score", "Status", "Signals", "Why Now", "Buyer Persona", "Outreach Angle"];
     const rows = toExport.map(c => [
       c.name, c.industry, c.employeeCount, c.fundingStage,
-      c.opportunityScore, `${Math.round(c.opportunityProbability * 100)}%`,
+      c.opportunityScore,
       c.status,
       c.signals.map(s => s.description).join("; "),
       c.whyNow,
@@ -133,12 +132,12 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
 
     autoTable(doc, {
       startY: 30,
-      head: [["Company", "Industry", "Emp.", "Stage", "Score", "Prob.", "Status", "Why Now"]],
+      head: [["Company", "Industry", "Emp.", "Stage", "Score", "Status", "Why Now"]],
       body: toExport.map(c => {
         const whyNow = c.whyNow ?? "";
         return [
           c.name, c.industry ?? "", c.employeeCount ?? "", c.fundingStage ?? "",
-          c.opportunityScore, `${Math.round(c.opportunityProbability * 100)}%`,
+          c.opportunityScore,
           c.status,
           whyNow.slice(0, 80) + (whyNow.length > 80 ? "…" : ""),
         ];
@@ -249,7 +248,6 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground cursor-pointer select-none w-20" onClick={() => setSortAsc(!sortAsc)}>
                   <span className="inline-flex items-center gap-1">Score <ArrowUpDown size={10} /></span>
                 </th>
-                <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-24">Prob.</th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Signals</th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground max-w-[200px]">Why Now</th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Buyer</th>
@@ -266,7 +264,6 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
                   <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{c.industry ?? "—"}</td>
                   <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{c.employeeCount ?? "—"}</td>
                   <td className="px-3 py-2.5"><ScoreBadge score={c.opportunityScore} /></td>
-                  <td className="px-3 py-2.5"><ProbabilityMeter probability={c.opportunityProbability} /></td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1">{c.signals.map((s, i) => <SignalBadge key={i} type={s.type} />)}</div>
                   </td>

@@ -98,12 +98,11 @@ const Analytics = () => {
 
   // Top industries by avg opportunity score
   const industryPerformance = useMemo(() => {
-    const byIndustry = new Map<string, { totalScore: number; count: number; totalProb: number }>();
+    const byIndustry = new Map<string, { totalScore: number; count: number }>();
     filteredCompanies.forEach((c) => {
       const industry = c.industry ?? "Unclassified";
-      const existing = byIndustry.get(industry) || { totalScore: 0, count: 0, totalProb: 0 };
+      const existing = byIndustry.get(industry) || { totalScore: 0, count: 0 };
       existing.totalScore += c.opportunityScore;
-      existing.totalProb += c.opportunityProbability;
       existing.count++;
       byIndustry.set(industry, existing);
     });
@@ -111,7 +110,6 @@ const Analytics = () => {
       .map(([industry, data]) => ({
         industry,
         avgScore: Math.round(data.totalScore / data.count),
-        avgProbability: Math.round((data.totalProb / data.count) * 100),
         companies: data.count,
       }))
       .sort((a, b) => b.avgScore - a.avgScore);
@@ -315,10 +313,7 @@ const Analytics = () => {
                     borderRadius: "6px",
                     fontSize: 12,
                   }}
-                  formatter={(value: number, name: string) => [
-                    name === "avgScore" ? `${value} pts` : `${value}%`,
-                    name === "avgScore" ? "Avg Score" : "Avg Probability",
-                  ]}
+                  formatter={(value: number) => [`${value} pts`, "Avg Score"]}
                 />
                 <Bar dataKey="avgScore" name="Avg Score" radius={[0, 4, 4, 0]}>
                   {industryPerformance.map((_, i) => (
