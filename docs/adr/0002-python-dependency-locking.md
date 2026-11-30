@@ -46,3 +46,15 @@ project manager.
   gcc or libpq headers.
 - Upgrades now take two commands. CI's `pip-audit` job flags when one is
   needed.
+- **The lock is only as portable as the machine that compiled it.**
+  pip-compile resolves environment markers for the platform it runs on.
+  The first lock was compiled on macOS arm64. SQLAlchemy requires `greenlet`
+  only on Linux and some other architectures, so `greenlet` was left out.
+  Every Linux install then failed in hash mode: CI, the Docker image, and
+  Render's `pip install -r requirements.txt`, because pip switches to hash
+  checking whenever a file contains hashes.
+
+  The fix: `requirements.in` lists `greenlet` directly. CI installs from the
+  lock on Linux, so a future gap shows up on the pull request, not at deploy
+  time. To check a regenerated lock for Linux from a Mac:
+  `uv pip install --dry-run --require-hashes --python-platform x86_64-manylinux_2_28 --python-version 3.13 --target /tmp/x -r requirements.txt -r requirements-dev.txt`.
