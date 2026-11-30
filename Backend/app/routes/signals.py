@@ -66,7 +66,6 @@ class SignalEvidence(BaseModel):
     extractedKeywords: list[str] | None = None
     diffPercentage: float | None = None
     detectedShift: str | None = None
-    confidenceScore: float | None = None
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────
@@ -206,9 +205,6 @@ def get_signal_evidence(
             except (TypeError, ValueError):
                 pass
 
-        # Compute confidence based on signal type and evidence quality
-        evidence.confidenceScore = _compute_confidence(signal.type, payload)
-
         # Source metadata
         source = db.get(AccountSource, raw_event.account_source_id)
         if source:
@@ -216,52 +212,3 @@ def get_signal_evidence(
             evidence.sourceUrl = source.source_url
 
     return {"data": evidence}
-
-
-def _compute_confidence(signal_type: str, payload: dict) -> float:
-    """Compute a 0.0–1.0 confidence score based on evidence quality.
-
-    Rules-based, not ML. Higher confidence when:
-    - More fields are populated
-    - Change is larger (higher diff_percentage)
-    - Multiple GTM keywords detected
-    - Change significance is "high"
-    """
-    score = 0.5  # baseline
-
-    if signal_type == "positioning_shift":
-        significance = payload.get("change_significance", "")
-        if significance == "high":
-            score += 0.2
-        elif significance == "medium":
-            score += 0.1
-
-        diff_pct = payload.get("diff_percentage")
-        if diff_pct is not None:
-            try:
-                pct = float(diff_pct)
-                if pct >= 0.5:
-                    score += 0.15
-                elif pct >= 0.3:
-                    score += 0.1
-            except (TypeError, ValueError):
-                pass
-
-        keywords = payload.get("extracted_keywords") or []
-        if len(keywords) >= 4:
-            score += 0.1
-        elif len(keywords) >= 2:
-            score += 0.05
-
-        if payload.get("previous_text") and payload.get("current_text"):
-            score += 0.05  # before/after comparison available
-
-    elif signal_type == "funding":
-        if payload.get("money_raised_usd"):
-            score += 0.2
-        if payload.get("round_type"):
-            score += 0.1
-        if payload.get("announced_on"):
-            score += 0.1
-
-    return min(round(score, 2), 1.0)

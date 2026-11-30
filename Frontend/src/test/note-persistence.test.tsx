@@ -67,7 +67,6 @@ function company(id: string, name: string): Company {
     employeeCount: 120,
     fundingStage: "Series B",
     opportunityScore: 34.5,
-    opportunityProbability: 0.35,
     signals: [],
     whyNow: "Just raised.",
     recommendedBuyerPersona: ["VP Sales"],

@@ -1,7 +1,6 @@
 import { type Company, type Status } from "@/types/dashboard";
 import StatusSelect from "./StatusSelect";
 import ScoreBadge from "./ScoreBadge";
-import ProbabilityMeter from "./ProbabilityMeter";
 import SignalBadge from "./SignalBadge";
 import { X, Globe, Users, ChevronDown, ChevronUp, Brain, Send, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -63,7 +62,10 @@ const CompanyDrawer = ({ companyId, companies, statusSaving, onStatusChange, onC
           <Section title="Opportunity Score">
             <div className="flex items-center gap-3 mb-3">
               <ScoreBadge score={company.opportunityScore} />
-              <ProbabilityMeter probability={company.opportunityProbability} />
+              <p className="text-xs text-muted-foreground">
+                Sum of each signal's weight, reduced as the signal ages. A ranking, not a
+                probability; see the breakdown below.
+              </p>
             </div>
           </Section>
 

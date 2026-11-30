@@ -7,7 +7,6 @@ from app.services.scoring import (
     compute_account_score,
     days_ago,
     enhance_why_now,
-    opportunity_probability,
     recency_multiplier,
     signal_score_contribution,
 )
@@ -62,10 +61,6 @@ class TestAccountScore:
         )
         assert compute_account_score(signals) == expected
 
-    def test_probability_is_capped_at_one(self):
-        assert opportunity_probability(0) == 0.0
-        assert opportunity_probability(42.5) == 0.42 or opportunity_probability(42.5) == 0.43
-        assert opportunity_probability(250) == 1.0
 
 
 class TestWhyNow:

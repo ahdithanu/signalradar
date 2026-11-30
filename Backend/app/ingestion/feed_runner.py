@@ -33,10 +33,15 @@ from app.models.ingestion_run import IngestionRun
 logger = logging.getLogger(__name__)
 
 
-def _dedup_raw_event_by_external_id(db: Session, external_id: str) -> bool:
-    """Return True if a raw event with this external_id already exists."""
+def _dedup_raw_event_by_external_id(
+    db: Session, workspace_id: uuid.UUID, external_id: str
+) -> bool:
+    """Return True if this workspace already stored a raw event with this external_id."""
     exists = db.scalar(
-        select(RawEvent.id).where(RawEvent.external_id == external_id)
+        select(RawEvent.id).where(
+            RawEvent.workspace_id == workspace_id,
+            RawEvent.external_id == external_id,
+        )
     )
     return exists is not None
 
@@ -181,7 +186,7 @@ def _process_feed_item(
     seen_external_ids.add(item.external_id)
 
     # DB dedup by external_id
-    if _dedup_raw_event_by_external_id(db, item.external_id):
+    if _dedup_raw_event_by_external_id(db, workspace_id, item.external_id):
         run.items_deduped += 1
         skip_reasons["already_ingested"] += 1
         return

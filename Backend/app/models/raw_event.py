@@ -3,7 +3,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import String, Text, DateTime, ForeignKey, Index, JSON
+from sqlalchemy import String, Text, DateTime, ForeignKey, Index, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -20,6 +20,11 @@ class RawEvent(Base):
         Index("ix_raw_events_account_type_fetched", "account_id", "event_type", "fetched_at"),
         Index("ix_raw_events_status_type", "status", "event_type"),
         Index("ix_raw_events_workspace", "workspace_id"),
+        # Dedup key. Per workspace, not global: the same public event is
+        # evidence for every workspace that tracks the company.
+        UniqueConstraint(
+            "workspace_id", "external_id", name="uq_raw_events_workspace_external_id"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -45,9 +50,7 @@ class RawEvent(Base):
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)
     raw_payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
-    external_id: Mapped[str | None] = mapped_column(
-        String(255), nullable=True, unique=True, index=True
-    )
+    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     content_hash: Mapped[str | None] = mapped_column(
         String(64), nullable=True, index=True
     )

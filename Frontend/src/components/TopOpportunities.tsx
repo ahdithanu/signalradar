@@ -1,6 +1,5 @@
 import { type Company } from "@/types/dashboard";
 import ScoreBadge from "./ScoreBadge";
-import ProbabilityMeter from "./ProbabilityMeter";
 import SignalBadge from "./SignalBadge";
 
 interface TopOpportunitiesProps {
@@ -37,8 +36,7 @@ const OpportunityCard = ({ company: c, onClick }: { company: Company; onClick: (
       </div>
       <ScoreBadge score={c.opportunityScore} />
     </div>
-    <ProbabilityMeter probability={c.opportunityProbability} />
-    <div className="flex flex-wrap gap-1 mt-3">
+    <div className="flex flex-wrap gap-1">
       {c.signals.map((s, i) => (
         <SignalBadge key={i} type={s.type} />
       ))}
