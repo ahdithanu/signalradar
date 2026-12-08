@@ -18,7 +18,6 @@ from app.schemas.account import (
 from app.schemas.dashboard import DashboardAccount, DashboardSignal
 from app.services.scoring import (
     compute_account_score,
-    opportunity_probability,
     signal_score_contribution,
     days_ago,
     enhance_why_now,
@@ -40,7 +39,6 @@ def dashboard(ctx: WorkspaceContext = Depends(get_workspace_context)):
     result = []
     for acct in accounts:
         score = compute_account_score(acct.signals)
-        prob = opportunity_probability(score)
         signals_out = []
         for s in sorted(acct.signals, key=lambda x: x.occurred_at, reverse=True):
             signals_out.append(DashboardSignal(
@@ -60,7 +58,6 @@ def dashboard(ctx: WorkspaceContext = Depends(get_workspace_context)):
             fundingStage=acct.funding_stage,
             status=acct.status,
             opportunityScore=score,
-            opportunityProbability=prob,
             signals=signals_out,
             whyNow=enhance_why_now(acct.why_now, acct.signals),
             recommendedBuyerPersona=acct.recommended_buyer_persona or [],

@@ -4,10 +4,16 @@ Each test runs inside a transaction that is rolled back after the test,
 so tests never pollute each other.
 """
 
+import os
 import uuid
 from datetime import datetime, timezone, timedelta
 
-import pytest
+# Must run before anything imports app.config. Authentication is on by default
+# (fail closed); tests use the dev context unless a test overrides it.
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("AUTH_ENABLED", "false")
+
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session

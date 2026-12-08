@@ -21,6 +21,8 @@ import uuid
 
 # Import every model so SQLAlchemy can resolve relationships between them
 from app.models import Account, Signal, AccountSource, RawEvent  # noqa: F401
+from app.config import settings
+from app.logging_config import configure_logging
 from app.db import SessionLocal
 from app.ingestion.runner import (
     register_extractor,
@@ -34,10 +36,7 @@ from app.ingestion.extractors.simulated_website import SimulatedWebsiteExtractor
 from app.ingestion.normalizers.funding import FundingNormalizer
 from app.ingestion.normalizers.positioning import PositioningNormalizer
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+configure_logging(settings.log_format, settings.log_level)
 logger = logging.getLogger(__name__)
 
 # Map: pipeline type → (source_type, event_type)

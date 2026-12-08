@@ -1,7 +1,11 @@
 from pathlib import Path
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _backend_dir = Path(__file__).resolve().parent.parent
+
+# The only environments allowed to run with authentication disabled.
+_AUTH_OPTIONAL_ENVS = {"development", "test"}
 
 
 class Settings(BaseSettings):
@@ -22,7 +26,20 @@ class Settings(BaseSettings):
     # Supabase Auth
     supabase_jwt_secret: str = ""
     supabase_url: str = ""
-    auth_enabled: bool = False  # Set True in production or when Supabase is configured
+    # Expected `iss` claim. Empty means "<SUPABASE_URL>/auth/v1", which is what
+    # Supabase issues; set it only for projects on a custom auth domain.
+    supabase_jwt_issuer: str = ""
+    # Fail closed: authentication is on unless explicitly disabled, and it may
+    # only be disabled when APP_ENV is development or test (see config_errors).
+    auth_enabled: bool = True
+
+    # Logging: "json" (one JSON object per line) or "text" for local reading
+    log_format: Literal["json", "text"] = "json"
+    log_level: str = "INFO"
+
+    # Request limits (see docs/adr/0004-request-limits.md)
+    rate_limit_per_minute: int = 240  # per user, per API process; 0 disables
+    max_request_body_bytes: int = 1_048_576  # 1 MiB
 
     # FMP (Financial Modeling Prep) API
     fmp_api_key: str = ""  # Required for real funding feed ingestion
@@ -35,6 +52,22 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
+
+    def config_errors(self) -> list[str]:
+        """Every fatal configuration error for this environment.
+
+        Called at API startup; a non-empty list means the API must not start.
+        """
+        if self.is_production:
+            return self.validate_production_config()
+        errors: list[str] = []
+        if not self.auth_enabled and self.app_env.lower() not in _AUTH_OPTIONAL_ENVS:
+            errors.append(
+                f"AUTH_ENABLED=false is only allowed when APP_ENV is development "
+                f"or test (APP_ENV is {self.app_env!r}). Any other environment "
+                f"would serve every request as the built-in dev user."
+            )
+        return errors
 
     def validate_production_config(self) -> list[str]:
         """Return a list of fatal configuration errors for production.

@@ -27,6 +27,7 @@ import urllib.request
 import uuid
 
 from app.config import settings
+from app.logging_config import configure_logging
 from app.db import SessionLocal
 from app.models import (  # noqa: F401 — ensure all models loaded
     Account, Signal, RawEvent, IngestionRun,
@@ -35,10 +36,7 @@ from app.models import (  # noqa: F401 — ensure all models loaded
 from app.ingestion.feed_runner import run_feed
 from app.ingestion.normalizers.ma_funding import MaFundingNormalizer
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+configure_logging(settings.log_format, settings.log_level)
 logger = logging.getLogger(__name__)
 
 # System workspace for the shared daily feed.
@@ -119,6 +117,16 @@ def main() -> None:
     args = parser.parse_args()
 
     _keepalive_ping_supabase()
+
+    if settings.is_production and not args.real:
+        # Simulated data is never written to production. The cron keeps
+        # running for the keepalive ping above; ingestion resumes once real
+        # sources are configured (see docs/adr/0006-pause-simulated-feed.md).
+        logger.warning(
+            "Simulated feed skipped: APP_ENV=production and --real not given. "
+            "Keepalive ping sent; no data written."
+        )
+        return
 
     # Select extractor
     if args.real:

@@ -41,7 +41,6 @@ export interface Company {
   employeeCount: number | null;
   fundingStage: string | null;
   opportunityScore: number;
-  opportunityProbability: number;
   signals: Signal[];
   whyNow: string | null;
   recommendedBuyerPersona: string[];

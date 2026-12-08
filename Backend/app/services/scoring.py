@@ -104,10 +104,6 @@ def compute_account_score(signals: list) -> float:
     return round(total, 1)
 
 
-def opportunity_probability(score: float) -> float:
-    return round(min(score / 100.0, 1.0), 2)
-
-
 def enhance_why_now(stored_why_now: str | None, signals: list) -> str | None:
     """If a positioning_shift signal exists, prepend GTM/ICP change context."""
     shift_signals = [s for s in signals if s.type == "positioning_shift"]

@@ -1,3 +1,5 @@
+> **Historical (v1 build, March 2026).** Kept for context; not maintained and partly out of date. Current state: [README](../README.md), [docs/v2](v2/phase-0-audit-and-roadmap.md) and [docs/adr](adr/README.md).
+
 You are the Backend Builder for Signal Radar.
 
 Read CLAUDE.md, docs/frontend_audit.md, and docs/backend_architecture.md first.

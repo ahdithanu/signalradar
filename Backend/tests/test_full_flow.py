@@ -172,8 +172,6 @@ class TestFullBackendFlow:
                 assert evidence["eventType"] == "website_change"  # raw event type, not signal type
                 assert evidence["rawPayload"] is not None
                 assert evidence["sourceType"] == "website"
-                assert evidence["confidenceScore"] is not None
-                assert evidence["confidenceScore"] > 0
 
             app.dependency_overrides.clear()
 

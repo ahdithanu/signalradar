@@ -6,7 +6,7 @@ GET /admin/ingestion-runs — list recent ingestion runs with stats.
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
-from app.auth import WorkspaceContext, get_workspace_context
+from app.auth import WorkspaceContext, require_owner
 from app.models.ingestion_run import IngestionRun
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -15,9 +15,9 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 @router.get("/ingestion-runs")
 def list_ingestion_runs(
     limit: int = Query(default=20, ge=1, le=100),
-    ctx: WorkspaceContext = Depends(get_workspace_context),
+    ctx: WorkspaceContext = Depends(require_owner),
 ):
-    """List recent ingestion runs for observability."""
+    """List recent ingestion runs for observability. Workspace owners only."""
     db = ctx.db
     runs = db.scalars(
         select(IngestionRun)
