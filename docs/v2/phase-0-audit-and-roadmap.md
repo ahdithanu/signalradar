@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved 2026-11-29** with the recommended option for all nine decisions in §8. Phase 0.5 implemented: see [phase-0.5-report.md](phase-0.5-report.md). |
+| Status | **Approved 2026-11-29** with the recommended option for all nine decisions in §8. Phase 0.5 implemented: see [phase-0.5-report.md](phase-0.5-report.md). Amended 2026-12-07: eval plan tightened (§5.8, §5.9, Phase 3). |
 | Date | 2026-11-29 |
 | Audited code | `main` @ `3d71a41` plus 76 uncommitted working-tree changes (snapshot taken 08:46 UTC). A separate session is adding account notes in parallel; that work is not part of this snapshot. |
 | Evidence | Every number in this document was measured on that snapshot unless marked *proposed*, *target* or *estimate*. Nothing here is a production metric. |
@@ -328,7 +328,7 @@ proposed ──policy: auto-allowed──▶ approved
 
 ### 5.8 Model layer
 
-- A thin internal interface: `generate(task, messages, tools?, output_schema?) → {parsed, usage, cost_estimate, latency, provider, model, prompt_version}`. Provider adapters use the official SDKs. Business logic never imports a provider SDK.
+- A thin internal interface: `generate(task, messages, tools?, output_schema?) → {parsed, usage, cost_estimate, latency, provider, model, prompt_version}`. Provider adapters use the official SDKs. Business logic never imports a provider SDK. `model` is the model the response reports, which can differ from the one requested (see §5.9).
 - **Routing:** a versioned config maps each task to a primary model and an optional fallback. **A fallback is allowed only if its eval results for that task are recorded.**
 - **Candidates:** Claude (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2`) and the current OpenAI and Fireworks-hosted models at evaluation time, chosen per task by Phase 3 results. **No prices are assumed in this document.** A pricing table with source URL and date is entered by hand when Phase 2 starts, and every cost figure is labeled an estimate.
 - **Prompts:** versioned files, with content hash recorded on every call.
@@ -338,8 +338,16 @@ proposed ──policy: auto-allowed──▶ approved
 - **Datasets** live in-repo (`evals/datasets/<suite>/v<N>.jsonl`) with a schema and a short datasheet: source, labeler, date, known biases.
 - **Suites:** signal classification, entity resolution, grounding (unsupported claims), qualification (precision and recall per criterion), tool selection and argument validity, task completion, policy compliance (including prompt-injection fixtures), latency and cost.
 - **Deterministic assertions first.** Model-graded scoring only for subjective quality (outreach relevance and tone), calibrated against your hand labels with agreement reported.
+- **Sized to the decision.** Before data is collected, each task's comparison states the smallest difference worth acting on. The 95% interval on a pass rate is roughly ±1/√n: 30 accounts gives about ±18 points, 100 about ±10. Here n counts distinct accounts. Repeat runs on the same account tend to agree, so they narrow the interval far less than new accounts do. When the data can't resolve a difference, the cheaper model is chosen and the report says "no measured difference".
+- **Held-out test set.** Each dataset is split once, at random, stratified by task or industry, never by baseline score. Prompt tuning sees only the training split. The held-out score is the one reported.
+- **Both directions.** Qualification cases include accounts that should fail a criterion and accounts that should come back `unknown`. Research cases include ones where the agent should not fetch. Results are reported as precision, recall and false-positive rate, not a single pass rate, so "always qualify" or "always fetch" can't score well.
+- **Grade the output that matters.** The research agent is graded on what it recorded (`record_inference` rows and their evidence IDs), not on its transcript. Outreach drafts are judged pairwise against frozen baseline drafts, with the A/B order randomized per case and a structured-output judge that is never the model under test.
+- **Plumbing failures kept out of the score.** Timeouts, API errors after retries and served-model mismatches go to an errors log with a failure class, not into the results. A response cut off at `max_tokens` is kept and marked truncated, but not averaged in as wrong. Refusals are their own metric.
+- **The model that answered is recorded and checked.** Every result row stores the model the response reports, compared by exact match: `claude-opus-5-5` starts with `claude-opus-5`, so a prefix check would accept the wrong model. A mismatch is logged as an error and fails the run. With server-side fallbacks on, Claude can answer a refused request with another model and keep using it for later turns. So per-model comparisons run with server-side and app-level fallbacks off, and one separate run uses the production routing.
+- **The eval is tested before it's trusted.** Before the first paid run, a known-correct answer and an empty answer go through the runner and grader. They must score about 100% and 0%.
+- **Output layout.** One `results.jsonl` row per case and run, plus one trace file per case and run. That is the layout the Claude API eval guides use, so their report builder can render it for internal review. It does not replace the eval dashboard in Phase 5.
 - **CI regression without API spend:** recorded model responses are replayed, so a prompt, model or tool change without re-recording fails CI. Live runs happen on demand or nightly under a spend cap. Results are stored by model, prompt version and git SHA.
-- Real UA Consulting data is needed for credible datasets, so Phase 3 follows a short *shadow run* at the end of Phase 2. Labels must be reviewed by a human (you). I won't fabricate them.
+- Real UA Consulting data is needed for credible datasets, so Phase 3 follows a short *shadow run* at the end of Phase 2. Labels must be reviewed by a human (you). I won't fabricate them. Sizing to the decision means the labeling volume is real: about 100 distinct accounts per task for ±10 points, including the accounts you label "should fail" or `unknown`.
 
 ### 5.10 Observability
 
@@ -435,6 +443,8 @@ Acceptance (all automated tests):
 
 Scope:
 - Versioned datasets from shadow-run data plus adversarial cases (injection, conflicting evidence, stale data, lookalike companies, cross-tenant bait), with your labels.
+- Negative cases: accounts that should fail qualification or come back `unknown`, and research cases where the agent should not fetch.
+- A fixed train/held-out split per dataset.
 - All §5.9 metrics.
 - Judge calibration.
 - CI regression gate.
@@ -444,6 +454,11 @@ Acceptance:
 - `make eval` reproduces stored results exactly from recordings.
 - An unrecorded prompt change fails CI.
 - A comparison report per task with sample sizes and intervals.
+- Each report states the smallest difference worth acting on, and either shows the data can detect it or says it can't.
+- Headline scores come from the held-out split.
+- Errors, truncations and refusals are reported separately from wrong answers.
+- Every result row records the model that answered; any mismatch is logged as an error and fails the run.
+- Before the first paid run, a known-correct answer scores about 100% and an empty answer about 0%.
 - Judge agreement with human labels reported before any judge metric is used.
 
 ### Phase 4: Service layer, MCP and approvals (L)
