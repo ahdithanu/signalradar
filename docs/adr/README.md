@@ -10,7 +10,7 @@ consequences, so a later reader can tell whether the reasoning still holds.
 | [0002](0002-python-dependency-locking.md) | Hash-locked Python dependencies with pip-tools | Accepted | 2026-11-29 |
 | [0003](0003-fail-closed-auth-and-roles.md) | Authentication fails closed; owner role enforced | Accepted | 2026-11-29 |
 | [0004](0004-request-limits.md) | In-process per-user rate limits and a body-size cap | Accepted | 2026-11-29 |
-| [0005](0005-accepted-frontend-advisories.md) | Accept two moderate react-router 6 advisories for now | Accepted | 2026-11-29 |
+| [0005](0005-accepted-frontend-advisories.md) | Accept two moderate react-router 6 advisories for now | Resolved 2026-12-07 (React Router 7) | 2026-11-29 |
 | [0006](0006-pause-simulated-feed.md) | No simulated data in production; feed cron becomes a keepalive | Accepted | 2026-11-29 |
 | [0007](0007-per-workspace-evidence.md) | Evidence is stored and deduplicated per workspace | Accepted | 2026-11-29 |
 | [0008](0008-structured-logging.md) | JSON logs with request IDs and redaction, stored nowhere else | Accepted | 2026-11-29 |
