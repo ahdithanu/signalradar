@@ -232,6 +232,53 @@ But you must:
 
 ---
 
+## Design Guidelines
+
+### Corner Radius and Shapes
+1. Use different corner radii for components of different sizes
+2. Adjust inner corner radii based on the outer corner radius and spacing
+3. Don't make all buttons and tags pill-shaped
+4. Keep the corner radius consistent for components of the same type
+
+### Spacing and White Space
+1. Prioritize these pixel spacings: 4, 8, 12, 16, 24, 32, 48
+2. Spacing within a group should be smaller than spacing between groups
+3. Text must not sit flush against card edges
+4. Avoid large areas of pointless white space
+
+### Alignment and Layout
+1. Strictly align headings, body text, icons, and buttons
+2. Standardize icon size, stroke weight, and text spacing
+3. Use indentation to distinguish menu levels
+4. Don't make all content into cards of the same size
+
+### Typography and Information Hierarchy
+1. Every section needs a clear visual focal point
+2. Avoid bolding all text at once
+3. Secondary text should be de-emphasized but still clearly readable
+4. Highlight key numbers and align numbers consistently
+
+### Color and Decoration
+1. Don't default to blue-purple gradients and glow effects
+2. Don't give every icon a colored background
+3. Reduce nested cards and redundant borders
+4. Keep shadows soft and natural; avoid heavy shadows
+5. Don't rely on color alone to distinguish different states
+
+### Product Identity
+1. Avoid cookie-cutter homepage design templates
+2. Choose a design style based on the product's purpose
+3. Use real content; don't make up data and features
+4. Keep the brand, typography, and interaction style consistent
+
+### Visual Verification Before Delivery
+1. Before delivering any UI change, open a browser and take actual screenshots at desktop, tablet, and phone sizes
+2. Check each screenshot for corner radius, spacing, alignment, visual focal points, decoration, information density, color, multi-screen adaptation, and product identity
+3. Fix any issues found, then take new screenshots and check again
+4. Don't just check the code and report it done
+
+---
+
 ## Testing Standards
 
 Tests must cover:

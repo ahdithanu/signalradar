@@ -1,6 +1,5 @@
 import { type Company, type Status } from "@/types/dashboard";
 import StatusSelect from "./StatusSelect";
-import ScoreBadge from "./ScoreBadge";
 import SignalBadge from "./SignalBadge";
 import { X, Globe, Users, ChevronDown, ChevronUp, Brain, Send, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -36,7 +35,7 @@ const CompanyDrawer = ({ companyId, companies, statusSaving, onStatusChange, onC
   return (
     <>
       <div className="fixed inset-0 bg-foreground/10 z-40" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={company.name} className="fixed right-0 top-0 h-full w-full max-w-[420px] bg-card border-l z-50 overflow-y-auto animate-slide-in-right">
+      <div role="dialog" aria-modal="true" aria-label={company.name} className="fixed right-0 top-0 h-full w-full max-w-[420px] bg-card border-l z-50 overflow-y-auto animate-slide-in-right motion-reduce:animate-none">
         <div className="sticky top-0 bg-card border-b px-4 py-3 flex items-center justify-between z-10">
           <h2 className="text-sm font-semibold text-foreground">{company.name}</h2>
           <div className="flex items-center gap-2">
@@ -47,10 +46,10 @@ const CompanyDrawer = ({ companyId, companies, statusSaving, onStatusChange, onC
           </div>
         </div>
 
-        <div className="p-4 space-y-5">
+        <div className="p-4 space-y-6">
           {/* Overview */}
           <Section title="Company Overview">
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
               <InfoRow icon={<Globe size={12} />} label="Website" value={company.website} />
               <InfoRow label="Industry" value={company.industry} />
               <InfoRow icon={<Users size={12} />} label="Employees" value={company.employeeCount != null ? String(company.employeeCount) : null} />
@@ -60,8 +59,11 @@ const CompanyDrawer = ({ companyId, companies, statusSaving, onStatusChange, onC
 
           {/* Score */}
           <Section title="Opportunity Score">
-            <div className="flex items-center gap-3 mb-3">
-              <ScoreBadge score={company.opportunityScore} />
+            {/* The drawer's key figure: large, full-strength, tabular. */}
+            <div className="flex items-center gap-4">
+              <span className="font-mono tabular-nums text-3xl font-semibold text-foreground leading-none">
+                {company.opportunityScore}
+              </span>
               <p className="text-xs text-muted-foreground">
                 Sum of each signal's weight, reduced as the signal ages. A ranking, not a
                 probability; see the breakdown below.
@@ -82,12 +84,12 @@ const CompanyDrawer = ({ companyId, companies, statusSaving, onStatusChange, onC
                     <p className="text-xs text-foreground">{s.description}</p>
                     {s.interpretation && <p className="text-xs text-muted-foreground mt-0.5">{s.interpretation}</p>}
                   </div>
-                  <span className="text-xs font-mono font-semibold text-success ml-2">+{s.scoreContribution}</span>
+                  <span className="text-xs font-mono tabular-nums font-semibold text-success ml-2">+{s.scoreContribution}</span>
                 </div>
               ))}
               <div className="flex justify-between items-center pt-2 border-t">
                 <span className="text-xs font-medium text-muted-foreground">Total Score</span>
-                <span className="font-mono text-sm font-semibold text-foreground">{company.opportunityScore}</span>
+                <span className="font-mono tabular-nums text-sm font-semibold text-foreground">{company.opportunityScore}</span>
               </div>
             </div>
           </Section>
@@ -236,18 +238,24 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 );
 
 const InfoRow = ({ label, value, icon }: { label: string; value: string | null; icon?: React.ReactNode }) => (
-  <div className="flex items-center gap-1.5">
-    {icon && <span className="text-muted-foreground">{icon}</span>}
-    <span className="text-muted-foreground">{label}:</span>
-    <span className="text-foreground font-medium">{value || "—"}</span>
+  <div className="flex items-center gap-1.5 min-w-0">
+    {icon && <span className="text-muted-foreground shrink-0">{icon}</span>}
+    <span className="text-muted-foreground shrink-0">{label}:</span>
+    <span className="text-foreground font-medium truncate" title={value ?? undefined}>{value || "—"}</span>
   </div>
 );
+
+/**
+ * First letter upper-case, the rest as stored. CSS `capitalize` title-cased
+ * every word, which made whole sentences read like headings.
+ */
+const sentenceCase = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 
 const IntelRow = ({ label, value }: { label: string; value?: string }) =>
   value ? (
     <div>
-      <span className="text-xs text-intelligence/70">{label}</span>
-      <p className="text-xs text-foreground capitalize">{value}</p>
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <p className="text-xs text-foreground">{sentenceCase(value)}</p>
     </div>
   ) : null;
 

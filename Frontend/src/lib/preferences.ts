@@ -1,22 +1,14 @@
 /**
- * User preferences — kept in localStorage and shared by Settings (writes)
- * and Analytics (reads the default time period).
+ * User preferences — kept in this browser's localStorage and shared by
+ * Settings (writes) and Analytics (reads the default time period).
+ *
+ * Only add a preference here once something in the app reads it.
  */
 
 export type TimePeriod = "7" | "30" | "90" | "all";
 
 export interface UserPreferences {
   defaultTimePeriod: TimePeriod;
-  notifications: {
-    newSignals: boolean;
-    statusChanges: boolean;
-    weeklyDigest: boolean;
-    highScoreAlerts: boolean;
-  };
-  display: {
-    compactView: boolean;
-    showDismissed: boolean;
-  };
 }
 
 const STORAGE_KEY = "user_preferences";
@@ -30,16 +22,6 @@ export const TIME_PERIODS: { value: TimePeriod; label: string; shortLabel: strin
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   defaultTimePeriod: "90",
-  notifications: {
-    newSignals: true,
-    statusChanges: true,
-    weeklyDigest: false,
-    highScoreAlerts: true,
-  },
-  display: {
-    compactView: false,
-    showDismissed: true,
-  },
 };
 
 export function periodToDays(period: TimePeriod): number {
@@ -54,11 +36,9 @@ export function loadPreferences(): UserPreferences {
     const period = TIME_PERIODS.some((p) => p.value === stored.defaultTimePeriod)
       ? (stored.defaultTimePeriod as TimePeriod)
       : DEFAULT_PREFERENCES.defaultTimePeriod;
-    return {
-      defaultTimePeriod: period,
-      notifications: { ...DEFAULT_PREFERENCES.notifications, ...stored.notifications },
-      display: { ...DEFAULT_PREFERENCES.display, ...stored.display },
-    };
+    // Keys saved by older versions (notification and display toggles that
+    // nothing read) are ignored here and dropped on the next save.
+    return { defaultTimePeriod: period };
   } catch {
     return DEFAULT_PREFERENCES;
   }

@@ -3,10 +3,9 @@ import AppHeader from "@/components/AppHeader";
 import { useDashboard } from "@/hooks/useDashboard";
 import { TIME_PERIODS, loadPreferences, periodToDays } from "@/lib/preferences";
 import type { Company, SignalType } from "@/types/dashboard";
+import { SIGNAL_META, SIGNAL_TYPE_ORDER, STATUS_COLOR, STATUS_ORDER } from "@/lib/signal-meta";
 import { Loader2, AlertCircle, Inbox } from "lucide-react";
 import {
-  AreaChart,
-  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -14,29 +13,21 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
-  Cell,
   Legend,
 } from "recharts";
 
-const INDUSTRY_COLORS = [
-  "hsl(217, 91%, 53%)",
-  "hsl(160, 84%, 39%)",
-  "hsl(258, 90%, 66%)",
-  "hsl(45, 93%, 47%)",
-  "hsl(0, 84%, 60%)",
-  "hsl(190, 80%, 42%)",
-  "hsl(330, 70%, 50%)",
-];
-
-// Every signal type the backend emits, in chart stacking order.
-const SIGNAL_SERIES: { type: SignalType; label: string; color: string }[] = [
-  { type: "funding", label: "Funding", color: "hsl(217, 91%, 53%)" },
-  { type: "hiring", label: "Hiring", color: "hsl(160, 84%, 39%)" },
-  { type: "growth", label: "Growth", color: "hsl(45, 93%, 47%)" },
-  { type: "product_launch", label: "Product Launch", color: "hsl(258, 90%, 66%)" },
-  { type: "positioning_shift", label: "Positioning Shift", color: "hsl(350, 80%, 58%)" },
-  { type: "partnership", label: "Partnership", color: "hsl(190, 80%, 42%)" },
-];
+// Single hue for the industry bars: the bars differ by length, not by kind.
+const INDUSTRY_BAR_COLOR = "hsl(217, 91%, 53%)"; // --primary
+// Theme variables, so grid and axes follow light/dark mode.
+const GRID_STROKE = "hsl(var(--border))";
+const AXIS_STROKE = "hsl(var(--muted-foreground))";
+const TOOLTIP_STYLE = {
+  backgroundColor: "hsl(var(--card))",
+  color: "hsl(var(--card-foreground))",
+  border: "1px solid hsl(var(--border))",
+  borderRadius: "6px",
+  fontSize: 12,
+};
 
 const emptyWeek = (): Record<SignalType, number> => ({
   funding: 0,
@@ -49,9 +40,15 @@ const emptyWeek = (): Record<SignalType, number> => ({
 
 const NO_COMPANIES: Company[] = [];
 
+// Recharts animates bars in with JavaScript, which ignores the OS setting.
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 const Analytics = () => {
   const { data, isLoading, isError, error } = useDashboard();
   const companies = data ?? NO_COMPANIES;
+
+  const animate = !prefersReducedMotion();
 
   const [periodDays, setPeriodDays] = useState<number>(() =>
     periodToDays(loadPreferences().defaultTimePeriod)
@@ -95,6 +92,12 @@ const Analytics = () => {
         ...counts,
       }));
   }, [filteredSignals]);
+
+  // Only types that occur in the window get a series and a legend entry.
+  const activeSeries = useMemo(
+    () => SIGNAL_TYPE_ORDER.filter((t) => filteredSignals.some((s) => s.type === t)),
+    [filteredSignals]
+  );
 
   // Top industries by avg opportunity score
   const industryPerformance = useMemo(() => {
@@ -163,8 +166,8 @@ const Analytics = () => {
       <AppHeader />
 
       {/* Time Period Selector + Summary */}
-      <div className="px-4 pt-4 pb-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-1 bg-secondary rounded-lg p-0.5">
+      <div className="px-4 md:px-6 pt-6 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-1 bg-secondary rounded-lg p-1 self-start">
           {TIME_PERIODS.map((p) => (
             <button
               key={p.value}
@@ -183,7 +186,7 @@ const Analytics = () => {
           {filteredCompanies.length} companies · {totalSignals} signals in window
         </span>
       </div>
-      <div className="px-4 pb-2">
+      <div className="px-4 md:px-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <StatCard label="Total Signals" value={String(totalSignals)} />
           <StatCard label="Companies Tracked" value={String(companies.length)} />
@@ -193,133 +196,56 @@ const Analytics = () => {
       </div>
 
       {/* Charts */}
-      <div className="px-4 py-4 space-y-6">
+      <div className="px-4 md:px-6 pt-6 pb-8 space-y-6">
         {/* Signals Over Time */}
         <ChartCard title="Signals Detected Over Time">
+          {/* Weekly counts are discrete, so bars: a smoothed area drew values between weeks that don't exist. */}
           <ResponsiveContainer width="100%" height={280}>
-            <AreaChart data={signalsOverTime}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(214, 32%, 91%)" />
-              <XAxis dataKey="week" tick={{ fontSize: 11 }} stroke="hsl(215, 16%, 47%)" />
-              <YAxis tick={{ fontSize: 11 }} stroke="hsl(215, 16%, 47%)" allowDecimals={false} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "hsl(0, 0%, 100%)",
-                  border: "1px solid hsl(214, 32%, 91%)",
-                  borderRadius: "6px",
-                  fontSize: 12,
-                }}
-              />
-              {SIGNAL_SERIES.map((series) => (
-                <Area
-                  key={series.type}
-                  type="monotone"
-                  dataKey={series.type}
-                  name={series.label}
-                  stackId="1"
-                  fill={series.color}
-                  stroke={series.color}
-                  fillOpacity={0.6}
+            <BarChart data={signalsOverTime}>
+              <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
+              <XAxis dataKey="week" tick={{ fontSize: 11 }} stroke={AXIS_STROKE} />
+              <YAxis tick={{ fontSize: 11 }} stroke={AXIS_STROKE} allowDecimals={false} width={32} />
+              <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }} />
+              {activeSeries.map((type) => (
+                <Bar
+                  key={type}
+                  dataKey={type}
+                  name={SIGNAL_META[type].label}
+                  stackId="signals"
+                  fill={SIGNAL_META[type].chartColor}
+                  maxBarSize={48}
+                  isAnimationActive={animate}
                 />
               ))}
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-            </AreaChart>
+              <Legend wrapperStyle={{ fontSize: 11 }} iconType="square" iconSize={8} />
+            </BarChart>
           </ResponsiveContainer>
         </ChartCard>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Pipeline Conversion Funnel */}
-          <ChartCard title="Pipeline Conversion Funnel">
-            <div className="flex flex-col items-center py-4">
-              {(() => {
-                const allStages = [
-                  { name: "New", color: "hsl(217, 91%, 60%)" },
-                  { name: "Reviewing", color: "hsl(45, 93%, 55%)" },
-                  { name: "Ready for Outreach", color: "hsl(160, 84%, 45%)" },
-                  { name: "Dismissed", color: "hsl(215, 16%, 65%)" },
-                ];
-                const counts = allStages.map((s) => ({
-                  ...s,
-                  value: filteredCompanies.filter((c) => c.status === s.name).length,
-                }));
-                const total = filteredCompanies.length || 1;
-                return (
-                  <div className="w-full max-w-[340px]">
-                    {counts.map((stage, i) => {
-                      const topWidthPct = 100 - i * 18;
-                      const bottomWidthPct = 100 - (i + 1) * 18;
-                      const conversionPct = i > 0 && counts[i - 1].value > 0
-                        ? Math.round((stage.value / counts[i - 1].value) * 100)
-                        : null;
-                      return (
-                        <div key={stage.name} className="flex items-center gap-3">
-                          <div className="flex-1 flex flex-col items-center">
-                            <div
-                              style={{
-                                width: `${topWidthPct}%`,
-                                height: 0,
-                                borderLeft: `${(topWidthPct - bottomWidthPct) / 2}vw solid transparent`,
-                                borderRight: `${(topWidthPct - bottomWidthPct) / 2}vw solid transparent`,
-                              }}
-                            />
-                            <div
-                              className="relative flex items-center justify-center transition-all"
-                              style={{
-                                clipPath: `polygon(${(100 - topWidthPct) / 2}% 0%, ${100 - (100 - topWidthPct) / 2}% 0%, ${100 - (100 - bottomWidthPct) / 2}% 100%, ${(100 - bottomWidthPct) / 2}% 100%)`,
-                                backgroundColor: stage.color,
-                                width: "100%",
-                                height: 52,
-                              }}
-                            >
-                              <span className="text-sm font-bold text-white font-mono drop-shadow-sm">
-                                {stage.value}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="w-[140px] shrink-0">
-                            <span className="text-xs font-medium text-foreground">{stage.name}</span>
-                            {conversionPct !== null && (
-                              <p className="text-[10px] text-muted-foreground font-mono">{conversionPct}% from prev</p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <div className="text-center mt-4 pt-3 border-t">
-                      <p className="text-xs text-muted-foreground">
-                        Overall conversion: <span className="font-medium text-foreground font-mono">
-                          {counts[0].value > 0
-                            ? Math.round((counts[2].value / counts[0].value) * 100)
-                            : 0}%
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
+          {/* Accounts by status. Statuses are current state only (no history is
+              stored), so this is a breakdown, not a conversion funnel. */}
+          <ChartCard title="Accounts by Status">
+            <StatusBreakdown companies={filteredCompanies} />
           </ChartCard>
 
           {/* Top Industries */}
-          <ChartCard title="Top Performing Industries">
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={industryPerformance} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(214, 32%, 91%)" />
-                <XAxis type="number" tick={{ fontSize: 11 }} stroke="hsl(215, 16%, 47%)" domain={[0, 100]} />
-                <YAxis type="category" dataKey="industry" tick={{ fontSize: 11 }} stroke="hsl(215, 16%, 47%)" width={110} />
+          {/* Scores are an unbounded sum of signal weights, so the axis follows the data. */}
+          <ChartCard title="Average Score by Industry">
+            <ResponsiveContainer width="100%" height={Math.max(160, industryPerformance.length * 36 + 40)}>
+              <BarChart data={industryPerformance} layout="vertical" margin={{ left: 0, right: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 11 }} stroke={AXIS_STROKE} domain={[0, "auto"]} />
+                <YAxis type="category" dataKey="industry" tick={IndustryTick} stroke={AXIS_STROKE} width={120} interval={0} />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(0, 0%, 100%)",
-                    border: "1px solid hsl(214, 32%, 91%)",
-                    borderRadius: "6px",
-                    fontSize: 12,
-                  }}
-                  formatter={(value: number) => [`${value} pts`, "Avg Score"]}
+                  contentStyle={TOOLTIP_STYLE}
+                  cursor={{ fill: "hsl(var(--muted))", opacity: 0.5 }}
+                  formatter={(value: number, _name, item) => [
+                    `${value} pts · ${item.payload.companies} ${item.payload.companies === 1 ? "account" : "accounts"}`,
+                    "Avg score",
+                  ]}
                 />
-                <Bar dataKey="avgScore" name="Avg Score" radius={[0, 4, 4, 0]}>
-                  {industryPerformance.map((_, i) => (
-                    <Cell key={i} fill={INDUSTRY_COLORS[i % INDUSTRY_COLORS.length]} />
-                  ))}
-                </Bar>
+                <Bar dataKey="avgScore" name="Avg score" fill={INDUSTRY_BAR_COLOR} radius={[0, 4, 4, 0]} maxBarSize={20} isAnimationActive={animate} />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
@@ -329,10 +255,49 @@ const Analytics = () => {
   );
 };
 
+/** Single-line axis label; recharts' default tick wrapped "Healthcare Tech". */
+const IndustryTick = ({ x, y, payload }: { x?: number; y?: number; payload?: { value: string } }) => (
+  <text x={x} y={y} dy={4} textAnchor="end" fontSize={11} fill={AXIS_STROKE}>
+    {payload?.value}
+  </text>
+);
+
+const StatusBreakdown = ({ companies }: { companies: Company[] }) => {
+  const total = companies.length;
+  return (
+    <div>
+      <ul className="space-y-4">
+        {STATUS_ORDER.map((status) => {
+          const count = companies.filter((c) => c.status === status).length;
+          const pct = total ? Math.round((count / total) * 100) : 0;
+          return (
+            <li key={status}>
+              <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                <span className="text-xs font-medium text-foreground">{status}</span>
+                <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                  <span className="text-sm font-semibold text-foreground">{count}</span>
+                  <span className="inline-block w-12 text-right">{pct}%</span>
+                </span>
+              </div>
+              <div className="h-2 rounded-sm bg-secondary overflow-hidden">
+                <div className="h-full rounded-sm" style={{ width: `${pct}%`, backgroundColor: STATUS_COLOR[status] }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs text-muted-foreground mt-6">
+        Current status of the {total} {total === 1 ? "account" : "accounts"} with signals in this window.
+        Status history isn't stored yet, so stage-to-stage conversion can't be measured.
+      </p>
+    </div>
+  );
+};
+
 const StatCard = ({ label, value }: { label: string; value: string }) => (
-  <div className="bg-card border rounded-lg p-3">
+  <div className="bg-card border rounded-lg p-4">
     <p className="text-xs text-muted-foreground">{label}</p>
-    <p className="text-xl font-semibold font-mono text-foreground mt-0.5">{value}</p>
+    <p className="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">{value}</p>
   </div>
 );
 
