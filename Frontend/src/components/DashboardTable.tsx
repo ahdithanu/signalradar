@@ -10,6 +10,12 @@ import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { countSignalTypes } from "@/lib/signal-meta";
+
+// One look for every toolbar and filter control: same height, radius, fill.
+const CONTROL = "h-8 text-xs border border-input rounded-md bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-ring";
+const TOOLBAR_BUTTON = "h-8 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 text-xs font-medium px-3 rounded-md border transition-colors";
 
 interface DashboardTableProps {
   companies: Company[];
@@ -31,6 +37,8 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
   const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
+  // Phones get a stacked list: the 9-column table hides the score off-screen.
+  const isMobile = useIsMobile();
 
   const industries = useMemo(() => [...new Set(companies.map(c => c.industry).filter((v): v is string => !!v))], [companies]);
   const signalTypes = useMemo(() => [...new Set(companies.flatMap(c => c.signals.map(s => s.type)))] as SignalType[], [companies]);
@@ -165,25 +173,27 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
   };
 
   return (
-    <div className="px-4 pb-6">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-3">
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Opportunities Dashboard</h2>
+    <section className="px-4 md:px-6 pb-8">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between mb-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Opportunities Dashboard</h2>
           <div className="relative">
-            <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search companies..."
-              className="text-xs border rounded pl-6 pr-2 py-1.5 bg-background text-foreground w-48 focus:outline-none focus:ring-1 focus:ring-ring"
+              aria-label="Search companies"
+              className={`${CONTROL} pl-7 pr-2 w-full sm:w-56`}
             />
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setFiltersOpen(!filtersOpen)}
-            className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded border transition-colors ${filtersOpen ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:bg-surface-hover"}`}
+            aria-expanded={filtersOpen}
+            className={`${TOOLBAR_BUTTON} ${filtersOpen ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:bg-surface-hover"}`}
           >
             <Filter size={12} />
             Filters
@@ -191,7 +201,7 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
           </button>
           <button
             onClick={exportCSV}
-            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded border bg-card text-foreground border-border hover:bg-surface-hover transition-colors"
+            className={`${TOOLBAR_BUTTON} bg-card text-foreground border-border hover:bg-surface-hover`}
             title={selectedIds.size > 0 ? `Export ${selectedIds.size} selected` : "Export all filtered"}
           >
             <Download size={12} />
@@ -199,7 +209,7 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
           </button>
           <button
             onClick={exportPDF}
-            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded border bg-card text-foreground border-border hover:bg-surface-hover transition-colors"
+            className={`${TOOLBAR_BUTTON} bg-card text-foreground border-border hover:bg-surface-hover`}
             title={selectedIds.size > 0 ? `Export ${selectedIds.size} selected` : "Export all filtered"}
           >
             <FileText size={12} />
@@ -209,7 +219,7 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
       </div>
 
       {filtersOpen && (
-        <div className="bg-card border rounded-md p-3 mb-3 flex flex-wrap items-end gap-3">
+        <div className="bg-card border rounded-lg p-3 mb-3 grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3">
           <FilterSelect label="Industry" value={selectedIndustry} onChange={setSelectedIndustry} options={industries} />
           <FilterSelect label="Signal Type" value={selectedSignal} onChange={setSelectedSignal} options={signalTypes.map(s => s)} displayMap={{ funding: "Funding", hiring: "Hiring", growth: "Growth", product_launch: "Product Launch", positioning_shift: "Positioning Shift", partnership: "Partnership" }} />
           <FilterSelect label="Funding Stage" value={selectedFunding} onChange={setSelectedFunding} options={fundingStages} />
@@ -221,35 +231,45 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
               value={minScore || ""}
               onChange={e => setMinScore(Number(e.target.value))}
               placeholder="0"
-              className="w-20 text-xs border rounded px-2 py-1.5 bg-background text-foreground"
+              className={`${CONTROL} w-full sm:w-20 px-2`}
             />
           </div>
           <DatePicker label="From" date={dateFrom} onSelect={setDateFrom} />
           <DatePicker label="To" date={dateTo} onSelect={setDateTo} />
           {hasFilters && (
-            <button onClick={clearFilters} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+            <button onClick={clearFilters} className="h-8 text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
               <X size={12} /> Clear
             </button>
           )}
         </div>
       )}
 
-      <div className="bg-card border rounded-md overflow-hidden">
+      {isMobile ? (
+        <MobileAccountList
+          companies={filtered}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+          onCompanyClick={onCompanyClick}
+          savingStatusIds={savingStatusIds}
+          onStatusChange={onStatusChange}
+        />
+      ) : (
+      <div className="bg-card border rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/50">
                 <th className="w-8 px-3 py-2">
-                  <input type="checkbox" checked={selectedIds.size === filtered.length && filtered.length > 0} onChange={toggleAll} className="rounded" />
+                  <input type="checkbox" aria-label="Select all" checked={selectedIds.size === filtered.length && filtered.length > 0} onChange={toggleAll} className="rounded" />
                 </th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Company</th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Industry</th>
-                <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-20">Emp.</th>
-                <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground cursor-pointer select-none w-20" onClick={() => setSortAsc(!sortAsc)}>
-                  <span className="inline-flex items-center gap-1">Score <ArrowUpDown size={10} /></span>
+                <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground w-20">Emp.</th>
+                <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground cursor-pointer select-none w-24" onClick={() => setSortAsc(!sortAsc)}>
+                  <span className="inline-flex items-center gap-1">Score <ArrowUpDown size={10} aria-hidden="true" /></span>
                 </th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Signals</th>
-                <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground max-w-[200px]">Why Now</th>
+                <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Why Now</th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Buyer</th>
                 <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-24">Status</th>
               </tr>
@@ -257,19 +277,20 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
             <tbody>
               {filtered.map(c => (
                 <tr key={c.id} onClick={() => onCompanyClick(c.id)} className="border-b last:border-0 hover:bg-surface-hover cursor-pointer transition-colors">
-                  <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
-                    <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="rounded" />
+                  <td className="px-3 py-3" onClick={e => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Select ${c.name}`} checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} className="rounded" />
                   </td>
-                  <td className="px-3 py-2.5 font-medium text-foreground whitespace-nowrap">{c.name}</td>
-                  <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{c.industry ?? "—"}</td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{c.employeeCount ?? "—"}</td>
-                  <td className="px-3 py-2.5"><ScoreBadge score={c.opportunityScore} /></td>
-                  <td className="px-3 py-2.5">
-                    <div className="flex flex-wrap gap-1">{c.signals.map((s, i) => <SignalBadge key={i} type={s.type} />)}</div>
+                  <td className="px-3 py-3 font-medium text-foreground whitespace-nowrap">{c.name}</td>
+                  <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{c.industry ?? "—"}</td>
+                  <td className="px-3 py-3 font-mono tabular-nums text-xs text-muted-foreground text-right">{c.employeeCount ?? "—"}</td>
+                  <td className="px-3 py-3 text-right"><ScoreBadge score={c.opportunityScore} /></td>
+                  <td className="px-3 py-3">
+                    {/* One line per row keeps row heights even; narrow screens scroll the table sideways. */}
+                    <SignalBadges signals={c.signals} nowrap />
                   </td>
-                  <td className="px-3 py-2.5 text-xs text-muted-foreground max-w-[200px] truncate">{c.whyNow}</td>
-                  <td className="px-3 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{c.recommendedBuyerPersona[0]}</td>
-                  <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
+                  <td className="px-3 py-3 text-xs text-muted-foreground max-w-[200px] xl:max-w-[280px] truncate">{c.whyNow ?? "—"}</td>
+                  <td className="px-3 py-3 text-xs text-muted-foreground whitespace-nowrap">{c.recommendedBuyerPersona[0] ?? "—"}</td>
+                  <td className="px-3 py-3" onClick={e => e.stopPropagation()}>
                     <StatusSelect
                       status={c.status}
                       saving={savingStatusIds.has(c.id)}
@@ -281,16 +302,80 @@ const DashboardTable = ({ companies, onCompanyClick, savingStatusIds, onStatusCh
             </tbody>
           </table>
         </div>
+        {filtered.length === 0 && <EmptyResult />}
       </div>
-    </div>
+      )}
+    </section>
   );
 };
+
+const EmptyResult = () => (
+  <p className="px-4 py-8 text-center text-xs text-muted-foreground">No accounts match these filters.</p>
+);
+
+/** One badge per signal type, with a count when a type repeats. */
+const SignalBadges = ({ signals, nowrap = false }: { signals: Company["signals"]; nowrap?: boolean }) => (
+  <div className={`flex gap-1 ${nowrap ? "flex-nowrap" : "flex-wrap"}`}>
+    {countSignalTypes(signals).map(({ type, count }) => (
+      <SignalBadge key={type} type={type} count={count} />
+    ))}
+  </div>
+);
+
+interface MobileAccountListProps {
+  companies: Company[];
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onCompanyClick: (companyId: string) => void;
+  savingStatusIds: Set<string>;
+  onStatusChange: (companyId: string, status: Status) => void;
+}
+
+/** Phone layout: score, signals and status stay visible without sideways scrolling. */
+const MobileAccountList = ({ companies, selectedIds, onToggleSelect, onCompanyClick, savingStatusIds, onStatusChange }: MobileAccountListProps) => (
+  <div className="bg-card border rounded-lg">
+    {companies.length === 0 ? <EmptyResult /> : (
+      <ul className="divide-y">
+        {companies.map(c => (
+          <li key={c.id} className="flex items-start gap-3 p-3">
+            <input
+              type="checkbox"
+              aria-label={`Select ${c.name}`}
+              checked={selectedIds.has(c.id)}
+              onChange={() => onToggleSelect(c.id)}
+              className="rounded mt-1"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-3">
+                <button onClick={() => onCompanyClick(c.id)} className="min-w-0 text-left">
+                  <span className="block text-sm font-medium text-foreground truncate">{c.name}</span>
+                  <span className="block text-xs text-muted-foreground truncate">
+                    {[c.industry, c.employeeCount != null ? `${c.employeeCount} employees` : null].filter(Boolean).join(" · ") || "No company details yet"}
+                  </span>
+                </button>
+                <ScoreBadge score={c.opportunityScore} />
+              </div>
+              <div className="flex items-center justify-between gap-3 mt-2">
+                <SignalBadges signals={c.signals} />
+                <StatusSelect
+                  status={c.status}
+                  saving={savingStatusIds.has(c.id)}
+                  onChange={(s) => onStatusChange(c.id, s)}
+                />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+);
 
 
 const FilterSelect = ({ label, value, onChange, options, displayMap }: { label: string; value: string; onChange: (v: string) => void; options: string[]; displayMap?: Record<string, string> }) => (
   <div>
     <label className="block text-xs text-muted-foreground mb-1">{label}</label>
-    <select value={value} onChange={e => onChange(e.target.value)} className="text-xs border rounded px-2 py-1.5 bg-background text-foreground min-w-[120px]">
+    <select value={value} onChange={e => onChange(e.target.value)} className={`${CONTROL} px-2 w-full sm:w-auto sm:min-w-[120px]`}>
       <option value="">All</option>
       {options.map(o => <option key={o} value={o}>{displayMap?.[o] || o}</option>)}
     </select>
@@ -305,7 +390,8 @@ const DatePicker = ({ label, date, onSelect }: { label: string; date: Date | und
         <Button
           variant="outline"
           className={cn(
-            "h-8 w-[120px] justify-start text-left text-xs font-normal px-2 py-1.5",
+            CONTROL,
+            "w-full sm:w-[120px] justify-start text-left font-normal px-2 py-0 hover:bg-surface-hover",
             !date && "text-muted-foreground"
           )}
         >

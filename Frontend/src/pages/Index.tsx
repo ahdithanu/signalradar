@@ -71,7 +71,6 @@ const Index = () => {
 
       <SignalFeed items={signalFeedItems} onCompanyClick={setSelectedCompanyId} />
       <TopOpportunities companies={companies} onCompanyClick={setSelectedCompanyId} />
-      <div className="border-t mx-4" />
       <DashboardTable companies={companies} onCompanyClick={setSelectedCompanyId} savingStatusIds={savingIds} onStatusChange={updateStatus} />
 
       {selectedCompanyId && (
