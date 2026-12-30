@@ -14,6 +14,7 @@ consequences, so a later reader can tell whether the reasoning still holds.
 | [0006](0006-pause-simulated-feed.md) | No simulated data in production; feed cron becomes a keepalive | Accepted | 2026-11-29 |
 | [0007](0007-per-workspace-evidence.md) | Evidence is stored and deduplicated per workspace | Accepted | 2026-11-29 |
 | [0008](0008-structured-logging.md) | JSON logs with request IDs and redaction, stored nowhere else | Accepted | 2026-11-29 |
+| [0009](0009-retire-crunchbase-extractor.md) | Retire the Crunchbase extractor; keep the funding normalizer | Accepted | 2026-12-29 |
 
 The V2 roadmap and the decisions taken at Phase 0 (D1–D9) are in
 [`docs/v2/phase-0-audit-and-roadmap.md`](../v2/phase-0-audit-and-roadmap.md).

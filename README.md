@@ -71,13 +71,15 @@ are required even when the backend runs with `AUTH_ENABLED=false`. Leave
 cd Backend
 python -m app.jobs.daily_feed            # M&A feed, simulated data (refused in production)
 python -m app.jobs.daily_feed --real     # real FMP data (needs FMP_API_KEY)
-python -m app.jobs.ingest --type funding --simulate
+python -m app.jobs.ingest --type positioning --simulate
 python -m app.jobs.validate_feed_quality
 ```
 
 Add `--dry-run` to preview a run without writing. In production the daily
 cron only sends the Supabase keepalive until real sources exist
-([ADR 0006](docs/adr/0006-pause-simulated-feed.md)).
+([ADR 0006](docs/adr/0006-pause-simulated-feed.md)). There is no funding
+pipeline until SEC Form D lands: the Crunchbase extractor was retired
+([ADR 0009](docs/adr/0009-retire-crunchbase-extractor.md)).
 
 ## Tests and CI
 
