@@ -1,14 +1,17 @@
 """CLI entry point for the ingestion pipeline.
 
 Usage:
-    python -m app.jobs.ingest --type funding
-    python -m app.jobs.ingest --type funding --simulate
-    python -m app.jobs.ingest --type funding --dry-run
-    python -m app.jobs.ingest --type funding --simulate --dry-run
-    python -m app.jobs.ingest --type funding --account-id UUID
-    python -m app.jobs.ingest --type funding --limit 10
+    python -m app.jobs.ingest --type positioning --simulate
+    python -m app.jobs.ingest --type positioning --simulate --dry-run
+    python -m app.jobs.ingest --type positioning --account-id UUID
+    python -m app.jobs.ingest --type positioning --limit 10
     python -m app.jobs.ingest --normalize-only
     python -m app.jobs.ingest --normalize-only --event-type funding_round
+
+There is no funding pipeline type: the Crunchbase extractor was retired
+(docs/adr/0009-retire-crunchbase-extractor.md). The funding_round normalizer
+stays registered so pending funding_round events can still be normalized, and
+so a future funding source (SEC Form D) can reuse it.
 """
 
 from __future__ import annotations
@@ -30,8 +33,6 @@ from app.ingestion.runner import (
     run_normalization,
     run_pipeline,
 )
-from app.ingestion.extractors.crunchbase import CrunchbaseExtractor
-from app.ingestion.extractors.simulated import SimulatedCrunchbaseExtractor
 from app.ingestion.extractors.simulated_website import SimulatedWebsiteExtractor
 from app.ingestion.normalizers.funding import FundingNormalizer
 from app.ingestion.normalizers.positioning import PositioningNormalizer
@@ -41,21 +42,18 @@ logger = logging.getLogger(__name__)
 
 # Map: pipeline type → (source_type, event_type)
 PIPELINE_MAP = {
-    "funding": ("crunchbase", "funding_round"),
     "positioning": ("website", "website_change"),
 }
 
 
 def _register_all(simulate: bool = False) -> None:
     """Register all extractors and normalizers."""
+    # No real website extractor yet — both modes use the simulated one.
+    register_extractor("website", SimulatedWebsiteExtractor())
     if simulate:
-        register_extractor("crunchbase", SimulatedCrunchbaseExtractor())
-        register_extractor("website", SimulatedWebsiteExtractor())
         logger.info("Using SIMULATED extractors (no API calls)")
-    else:
-        register_extractor("crunchbase", CrunchbaseExtractor())
-        # No real website extractor yet — only simulated
-        register_extractor("website", SimulatedWebsiteExtractor())
+    # No extractor produces funding_round events any more; the normalizer is
+    # kept for pending events already stored and for the next funding source.
     register_normalizer("funding_round", FundingNormalizer())
     register_normalizer("website_change", PositioningNormalizer())
 

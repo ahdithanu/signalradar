@@ -21,7 +21,6 @@ class Settings(BaseSettings):
     app_host: str = "0.0.0.0"
     app_port: int = 8000
     cors_origins: str = "http://localhost:3000,http://localhost:5173,http://localhost:8080"
-    crunchbase_api_key: str = ""
 
     # Supabase Auth
     supabase_jwt_secret: str = ""

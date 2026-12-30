@@ -1,7 +1,15 @@
 """Funding round normalizer.
 
-Transforms raw funding_round events (from Crunchbase or similar) into
-product-layer signals of type "funding".
+Transforms raw funding_round events into product-layer signals of type
+"funding". Source-agnostic: any extractor that emits a funding_round event
+with the payload fields below can use it. No extractor does today (the
+Crunchbase one was retired; SEC Form D is planned).
+
+Expected payload fields, all optional:
+- round_type: str, e.g. "series_a"
+- money_raised_usd: number
+- announced_on: "YYYY-MM-DD"
+- lead_investors: list[str]
 
 Hardened against real-world data issues:
 - missing round_type → "Unknown Round"
@@ -71,8 +79,8 @@ def _is_empty_payload(payload: dict) -> bool:
     """Return True if the payload has no meaningful funding data.
 
     Checks only signal-relevant fields: round_type, money_raised_usd,
-    announced_on, lead_investors. Metadata fields like 'source' and
-    'crunchbase_round_uuid' are ignored — they don't carry signal value.
+    announced_on, lead_investors. Metadata fields such as 'source' or a
+    provider's own round ID are ignored — they don't carry signal value.
     """
     SIGNAL_FIELDS = ("round_type", "money_raised_usd", "announced_on", "lead_investors")
     for key in SIGNAL_FIELDS:

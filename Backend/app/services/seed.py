@@ -255,75 +255,6 @@ SEED_ACCOUNTS = [
 ]
 
 
-# Crunchbase sources for each account.
-SEED_ACCOUNT_SOURCES = [
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000001"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000001"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/nova-payments",
-        "source_key": "nova-payments",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000002"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000002"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/ramp-ai",
-        "source_key": "ramp-ai",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000003"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000003"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/vector-labs",
-        "source_key": "vector-labs",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000004"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000004"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/cobalt-health",
-        "source_key": "cobalt-health",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000005"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000005"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/prism-analytics",
-        "source_key": "prism-analytics",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000006"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000006"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/meridian-logistics",
-        "source_key": "meridian-logistics",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000007"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000007"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/athena-security",
-        "source_key": "athena-security",
-    },
-    {
-        "id": uuid.UUID("10000000-0000-0000-0000-000000000008"),
-        "workspace_id": _WS_ID,
-        "account_id": uuid.UUID("00000000-0000-0000-0000-000000000008"),
-        "source_type": "crunchbase",
-        "source_url": "https://www.crunchbase.com/organization/flux-commerce",
-        "source_key": "flux-commerce",
-    },
-]
-
-
 def seed_accounts(db: Session) -> int:
     """Insert seed accounts and signals if they do not already exist."""
     inserted = 0
@@ -419,10 +350,17 @@ SEED_WEBSITE_SOURCES = [
 
 
 def seed_account_sources(db: Session) -> int:
-    """Insert seed account_sources if they do not already exist."""
+    """Insert seed account_sources if they do not already exist.
+
+    Only website sources are seeded. The Crunchbase sources (ids
+    10000000-0000-0000-0000-00000000000N) were dropped when the extractor was
+    retired (docs/adr/0009-retire-crunchbase-extractor.md). Databases seeded
+    earlier still hold those rows, so never reuse those ids: this function
+    skips any id that already exists, and a new source would silently not
+    be inserted.
+    """
     inserted = 0
-    all_sources = SEED_ACCOUNT_SOURCES + SEED_WEBSITE_SOURCES
-    for data in all_sources:
+    for data in SEED_WEBSITE_SOURCES:
         existing = db.get(AccountSource, data["id"])
         if existing is not None:
             continue
