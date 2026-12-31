@@ -56,11 +56,16 @@ async def lifespan(app: FastAPI):
     yield
 
 
+# The interactive docs and the OpenAPI schema enumerate every route for an
+# attacker; serve them only outside production. (The code is public, so this is
+# defence in depth, not secrecy.)
+_docs_enabled = not settings.is_production
 app = FastAPI(
     title="Signal Radar API",
     version="0.3.0",
-    docs_url="/docs",
+    docs_url="/docs" if _docs_enabled else None,
     redoc_url=None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
     lifespan=lifespan,
 )
 # Added before CORS so CORS stays outermost and its headers reach the browser
