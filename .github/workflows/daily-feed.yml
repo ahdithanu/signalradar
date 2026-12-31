@@ -1,0 +1,79 @@
+# Daily feed: replaces the Render cron job "signal-radar-daily-feed".
+#
+# Runs the same command the Render cron ran, once a day, against the
+# production database on Neon. The job also sends the Supabase keepalive
+# ping that stops the free Supabase project from pausing.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   DATABASE_URL  Neon *direct* connection string (not the "-pooler" one)
+#   SUPABASE_URL  same value as on the Render API service
+#
+# Things to know:
+#   - Schedules only run from the default branch (main).
+#   - In a public repository, GitHub turns schedules off after 60 days with
+#     no repository activity. Turn it back on from the Actions tab.
+#   - Run logs in a public repository are public. Secret values are masked.
+#   - The job runs without --real, as the Render cron did. --real would also
+#     need an FMP_API_KEY secret.
+#
+# Setup and rollback: docs/deployment.md
+
+name: Daily feed
+
+on:
+  schedule:
+    # 06:17 UTC. GitHub delays (and sometimes drops) scheduled runs at busy
+    # times, and the top of the hour is the busiest.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-feed
+  cancel-in-progress: false
+
+jobs:
+  daily-feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Backend
+    env:
+      # Same settings the Render cron had. The job serves no requests, so
+      # AUTH_ENABLED is irrelevant to it.
+      APP_ENV: production
+      AUTH_ENABLED: "false"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the secrets are set
+        # Without DATABASE_URL the app falls back to a localhost default and
+        # fails with a confusing connection error. Fail with a clear one.
+        run: |
+          missing=0
+          for name in DATABASE_URL SUPABASE_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is not set. See docs/deployment.md."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: Backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run the daily feed
+        run: python -m app.jobs.daily_feed
