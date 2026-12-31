@@ -2,8 +2,10 @@
 
 - Deduplication of raw events is per workspace: one tenant's ingestion must
   never block or reveal another tenant's.
-- /health reports a database outage with a non-2xx status so the platform's
-  health checks see it.
+- /health is a liveness check that never touches the database (security
+  audit, 2026-12-31: Render calls it every few seconds, which kept the
+  scale-to-zero database awake); the database is checked once at startup,
+  so a deploy with a broken DATABASE_URL fails.
 - The daily feed never writes simulated data into production, but still
   sends the Supabase keepalive ping the cron job exists for.
 """
@@ -12,6 +14,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
@@ -150,17 +153,34 @@ class _DeadSession:
         raise OperationalError("SELECT 1", {}, Exception("connection refused"))
 
 
+class _DeadStartupSession(_DeadSession):
+    def close(self):
+        pass
+
+
 class TestHealth:
-    def test_healthy_database_returns_200(self, client):
+    def test_returns_200(self, client):
         resp = client.get("/health")
         assert resp.status_code == 200
-        assert resp.json() == {"status": "ok", "database": True}
+        assert resp.json() == {"status": "ok"}
 
-    def test_database_outage_returns_503(self, client):
+    def test_does_not_touch_the_database(self, client, monkeypatch):
+        # Render calls /health every few seconds; a query here would keep
+        # the scale-to-zero database awake whenever the API is.
+        def no_queries(*args, **kwargs):
+            raise AssertionError("/health ran a database query")
+
         app.dependency_overrides[get_db] = lambda: _DeadSession()
+        monkeypatch.setattr("sqlalchemy.orm.Session.execute", no_queries)
+        monkeypatch.setattr("sqlalchemy.engine.Connection.execute", no_queries)
         resp = client.get("/health")
-        assert resp.status_code == 503
-        assert resp.json() == {"status": "degraded", "database": False}
+        assert resp.status_code == 200
+
+    def test_startup_fails_when_the_database_is_unreachable(self, monkeypatch):
+        monkeypatch.setattr("app.main.SessionLocal", lambda: _DeadStartupSession())
+        with pytest.raises(RuntimeError, match="database is unreachable"):
+            with TestClient(app):
+                pass
 
 
 class TestDailyFeedInProduction:

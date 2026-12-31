@@ -25,8 +25,11 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True
     )
+    # Not unique: identity is `id` (the Supabase user id). Supabase can give a
+    # new id to an address already stored here (account deleted and created
+    # again), and a unique email locked that person out with a 500.
     email: Mapped[str] = mapped_column(
-        String(320), nullable=False, unique=True, index=True
+        String(320), nullable=False, index=True
     )
     display_name: Mapped[str | None] = mapped_column(
         String(255), nullable=True

@@ -1,29 +1,18 @@
-import logging
-
-from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from sqlalchemy.orm import Session
-
-from app.db import get_db
-
-logger = logging.getLogger(__name__)
+from fastapi import APIRouter
 
 router = APIRouter()
 
 
 @router.get("/health")
-def health_check(db: Session = Depends(get_db)):
-    """Unauthenticated health check — verifies DB connectivity.
+def health_check():
+    """Liveness check: the process is up and serving requests.
 
-    Returns 503 when the database is unreachable, so the platform's health
-    check (Render's healthCheckPath) sees the outage instead of a 200.
+    It deliberately does not touch the database. Render calls this path every
+    few seconds while the API runs, and the database (Neon) scales to zero
+    when idle: a query here would keep it awake whenever the API is, and
+    anyone can keep the API awake by requesting it every few minutes, which
+    uses up the database's free compute hours. Database reachability is
+    checked once at startup instead (app.main.lifespan), so a deploy with a
+    broken DATABASE_URL still fails.
     """
-    try:
-        db.execute(text("SELECT 1"))
-    except Exception as exc:
-        logger.error("Health check: database unreachable: %s", type(exc).__name__)
-        return JSONResponse(
-            status_code=503, content={"status": "degraded", "database": False}
-        )
-    return {"status": "ok", "database": True}
+    return {"status": "ok"}

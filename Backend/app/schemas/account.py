@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.account_note import NOTE_MAX_LENGTH, AccountNote
+from app.schemas.common import StorableText
 
 # The pipeline stages a user can put an account in. Keep in step with `Status`
 # in Frontend/src/types/dashboard.ts.
@@ -35,7 +36,7 @@ class AccountNoteCreate(BaseModel):
     # surrounding whitespace is trimmed before the length checks run.
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    body: str = Field(min_length=1, max_length=NOTE_MAX_LENGTH)
+    body: StorableText = Field(min_length=1, max_length=NOTE_MAX_LENGTH)
 
 
 class NoteAuthor(BaseModel):

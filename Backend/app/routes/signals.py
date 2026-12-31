@@ -15,6 +15,7 @@ from app.auth import WorkspaceContext, get_workspace_context
 from app.models.signal import Signal
 from app.models.raw_event import RawEvent
 from app.models.account_source import AccountSource
+from app.schemas.common import MAX_OFFSET, StorableText
 from app.services.scoring import signal_score_contribution, days_ago
 
 router = APIRouter(prefix="/signals", tags=["signals"])
@@ -73,9 +74,9 @@ class SignalEvidence(BaseModel):
 @router.get("")
 def list_signals(
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=MAX_OFFSET),
     account_id: uuid.UUID | None = Query(default=None),
-    signal_type: str | None = Query(default=None),
+    signal_type: StorableText | None = Query(default=None),
     sort_by: Literal["occurred_at", "created_at"] = Query(default="occurred_at"),
     order: Literal["asc", "desc"] = Query(default="desc"),
     ctx: WorkspaceContext = Depends(get_workspace_context),

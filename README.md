@@ -105,8 +105,10 @@ request:
 - **Limits:** per user, `RATE_LIMIT_PER_MINUTE` (default 240, then 429 with
   `Retry-After`). Request bodies over `MAX_REQUEST_BODY_BYTES` (default 1 MiB)
   get 413 ([ADR 0004](docs/adr/0004-request-limits.md)).
-- **Health:** `GET /health` returns 200, or 503 when the database is
-  unreachable.
+- **Health:** `GET /health` is a liveness check and returns 200 without
+  touching the database, so Render's health checks (every few seconds) don't
+  keep Neon awake. The API checks the database once at startup and refuses to
+  start if it is unreachable, so a bad `DATABASE_URL` fails the deploy.
 
 ## Scoring
 

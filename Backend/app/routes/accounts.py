@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
 from app.auth import WorkspaceContext, get_workspace_context
+from app.config import settings
 from app.models.account import Account
 from app.models.account_note import AccountNote
 from app.schemas.account import (
@@ -15,6 +16,7 @@ from app.schemas.account import (
     AccountStatusOut,
     AccountStatusUpdate,
 )
+from app.schemas.common import MAX_OFFSET, StorableText
 from app.schemas.dashboard import DashboardAccount, DashboardSignal
 from app.services.scoring import (
     compute_account_score,
@@ -71,11 +73,11 @@ def dashboard(ctx: WorkspaceContext = Depends(get_workspace_context)):
 @router.get("")
 def list_accounts(
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=MAX_OFFSET),
     sort_by: Literal["name", "created_at"] = Query(default="created_at"),
     order: Literal["asc", "desc"] = Query(default="desc"),
-    industry: str | None = Query(default=None),
-    search: str | None = Query(default=None),
+    industry: StorableText | None = Query(default=None),
+    search: StorableText | None = Query(default=None),
     ctx: WorkspaceContext = Depends(get_workspace_context),
 ):
     db = ctx.db
@@ -102,14 +104,17 @@ def list_accounts(
     }
 
 
-def _get_account_or_404(ctx: WorkspaceContext, account_id: uuid.UUID) -> Account:
+def _get_account_or_404(
+    ctx: WorkspaceContext, account_id: uuid.UUID, *, for_update: bool = False
+) -> Account:
     # Must scope by workspace_id — db.get() alone would leak cross-workspace data
-    account = ctx.db.scalar(
-        select(Account).where(
-            Account.id == account_id,
-            Account.workspace_id == ctx.workspace_id,
-        )
+    query = select(Account).where(
+        Account.id == account_id,
+        Account.workspace_id == ctx.workspace_id,
     )
+    if for_update:
+        query = query.with_for_update()
+    account = ctx.db.scalar(query)
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
     return account
@@ -165,8 +170,24 @@ def add_account_note(
     body: AccountNoteCreate,
     ctx: WorkspaceContext = Depends(get_workspace_context),
 ):
-    """Add a note to one account in the caller's workspace, written by the caller."""
-    account = _get_account_or_404(ctx, account_id)
+    """Add a note to one account in the caller's workspace, written by the caller.
+
+    An account holds at most `max_notes_per_account` notes, which bounds both
+    the table and the drawer's note list (it has no paging). The account row
+    is locked first so parallel posts cannot all pass the count.
+    """
+    account = _get_account_or_404(ctx, account_id, for_update=True)
+    note_count = ctx.db.scalar(
+        select(func.count()).select_from(AccountNote).where(AccountNote.account_id == account.id)
+    )
+    if note_count >= settings.max_notes_per_account:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This account already has {settings.max_notes_per_account} notes, "
+                "the most one account can hold."
+            ),
+        )
     note = AccountNote(
         workspace_id=account.workspace_id,
         account_id=account.id,

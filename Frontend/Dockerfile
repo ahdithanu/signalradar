@@ -24,7 +24,8 @@ FROM node:20-slim AS runner
 
 WORKDIR /app
 
-RUN npm install -g serve@14
+# Exact version: an unpinned major pulls whatever 14.x is newest into every build.
+RUN npm install -g serve@14.2.8
 
 COPY --from=builder /app/dist ./dist
 

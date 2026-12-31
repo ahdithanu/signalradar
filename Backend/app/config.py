@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # Request limits (see docs/adr/0004-request-limits.md)
     rate_limit_per_minute: int = 240  # per user, per API process; 0 disables
     max_request_body_bytes: int = 1_048_576  # 1 MiB
+    # Caps on what one user can store, so a single sign-up cannot fill the
+    # database (rate limits alone slow that down but do not stop it).
+    max_workspaces_per_user: int = 20  # workspaces a user has created
+    max_notes_per_account: int = 200
 
     # FMP (Financial Modeling Prep) API
     fmp_api_key: str = ""  # Required for real funding feed ingestion
