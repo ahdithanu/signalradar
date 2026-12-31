@@ -1,5 +1,12 @@
-# Render Blueprint — full Signal Radar deployment
+# Render Blueprint — Signal Radar web services
 # https://render.com/docs/blueprint-spec
+#
+# Postgres is on Neon, not Render. The daily feed runs in GitHub Actions
+# (.github/workflows/daily-feed.yml). See docs/deployment.md.
+#
+# Removing a service or database from this file does NOT delete it on
+# Render; delete it in the dashboard. Deleting by hand something that is
+# still listed here makes the next sync recreate it.
 
 services:
   # ── Backend API ────────────────────────────────────────────────────────
@@ -17,10 +24,10 @@ services:
         value: production
       - key: AUTH_ENABLED
         value: "true"
+      # Neon direct (non-pooled) connection string, set in the dashboard.
+      # sync: false means Blueprint syncs never overwrite it.
       - key: DATABASE_URL
-        fromDatabase:
-          name: signal-radar-pg
-          property: connectionString
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_JWT_SECRET
@@ -48,36 +55,3 @@ services:
         sync: false
       - key: VITE_API_URL
         sync: false
-
-  # ── Daily Feed Cron Job ($1/mo minimum on Render) ─────────────────────
-  - type: cron
-    name: signal-radar-daily-feed
-    runtime: python
-    region: oregon
-    plan: starter
-    rootDir: Backend
-    buildCommand: pip install -r requirements.txt
-    schedule: "0 6 * * *"
-    startCommand: python -m app.jobs.daily_feed
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: AUTH_ENABLED
-        value: "false"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: signal-radar-pg
-          property: connectionString
-      - key: FMP_API_KEY
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: PYTHON_VERSION
-        value: "3.13.0"
-
-databases:
-  - name: signal-radar-pg
-    plan: basic-256mb
-    region: oregon
-    databaseName: signal_radar
-    user: signal_user
