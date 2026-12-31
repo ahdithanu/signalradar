@@ -26,6 +26,7 @@ import jwt
 from fastapi import Depends, Header, HTTPException, status
 from jwt import PyJWK, PyJWTError
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -214,14 +215,25 @@ def _decode_supabase_jwt(token: str) -> dict:
 
 
 def _upsert_user(db: Session, user_id: uuid.UUID, email: str) -> User:
-    """Get existing user or create one from JWT claims."""
+    """Get existing user or create one from JWT claims.
+
+    A new user's browser sends several requests at once, and each can find no
+    row. ON CONFLICT DO NOTHING lets the ones that lose the race read the row
+    the winner wrote, where a plain INSERT failed on the primary key (a 500).
+    """
     user = db.get(User, user_id)
     if user is None:
-        user = User(id=user_id, email=email)
-        db.add(user)
-        db.flush()
-        logger.info("Created new user: %s (%s)", user_id, email)
-    elif user.email != email:
+        created = db.execute(
+            pg_insert(User)
+            .values(id=user_id, email=email)
+            .on_conflict_do_nothing(index_elements=[User.id])
+            .returning(User.id)
+        ).first()
+        if created:
+            # Ids only: email addresses stay out of the logs.
+            logger.info("Created new user %s", user_id)
+        user = db.get(User, user_id)
+    if user.email != email:
         user.email = email
         db.flush()
     return user
